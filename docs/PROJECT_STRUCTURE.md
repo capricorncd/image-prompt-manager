@@ -16,6 +16,8 @@
 | `electron/services/timeline-metadata.ts`、`electron/services/png-text.ts` | 映射 Timeline 字段，读写 PNG 文本块 |
 | `electron/services/image-edit.ts`、`electron/types/image-edit.ts` | 校验图片版本，保存编辑参数、编辑结果及可恢复的原始文件 |
 | `electron/services/batch-rename.ts`、`shared/image-name.ts` | 生成编号文件名，批量重命名图片和对应的恢复记录 |
+| `src/components/CollageDialog.tsx`、`src/components/CollagePreview.tsx` | 拼图布局、排序和每格图片调整 |
+| `src/lib/collage-layout.ts`、`src/lib/collage-render.ts`、`electron/services/collage.ts` | 计算格子位置、渲染预览及 PNG，写入新文件 |
 | `src/components/DirectorySidebar.tsx`、`src/components/ImageGrid.tsx` | 文件夹列表、拖放、缩略图和批量选中 |
 | `src/components/MetadataPanel.tsx` | 单张及批量元数据编辑、命名和另存 |
 | `src/components/LargeImageModal.tsx`、`src/lib/image-crop.ts` | 大图浏览、裁剪框交互、坐标计算与图像变换 |
