@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { FlipHorizontal2, RectangleHorizontal, RectangleVertical, RotateCcwSquare, X } from 'lucide-react';
-import type { EditableImage, ImageRecipe } from '../../electron/types/image-edit';
+import type { EditableImage, ImageRecipe, ImageSaveMode } from '../../electron/types/image-edit';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
@@ -157,24 +157,12 @@ function ImageEditor({
     };
   }, [path, loadVersion]);
 
-  async function leave(action?: () => void) {
+  function leave(action?: () => void) {
     if (!action || locked.current) return;
-    if (!editable || !source || !dirty) {
+    if (editable && source && (dirty || source.data.hasUnappliedDraft)) {
+      void commit('recoverable', action);
+    } else {
       action();
-      return;
-    }
-    locked.current = true;
-    setBusy(true);
-    try {
-      await window.electronAPI.saveCropDraft(path, source.data.revision, nextRecipe);
-      setBaseline(nextRecipe);
-      setSource({ ...source, data: { ...source.data, recipe: nextRecipe } });
-      action();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      locked.current = false;
-      setBusy(false);
     }
   }
 
@@ -243,7 +231,8 @@ function ImageEditor({
     setDragging(false);
     if (stage.current?.hasPointerCapture(e.pointerId)) stage.current.releasePointerCapture(e.pointerId);
   }
-  async function commit(restore: boolean) {
+  async function commit(mode: ImageSaveMode | 'restore', afterSave?: () => void) {
+    const restore = mode === 'restore';
     if (!source || locked.current || (restore && !window.confirm(t('edit.restoreConfirm')))) return;
     locked.current = true;
     setBusy(true);
@@ -263,7 +252,8 @@ function ImageEditor({
           path,
           source.data.revision,
           next,
-          new Uint8Array(await blob.arrayBuffer())
+          new Uint8Array(await blob.arrayBuffer()),
+          mode
         );
       }
       setSource(null);
@@ -278,6 +268,7 @@ function ImageEditor({
           ImageHeight: next.crop.height,
         });
       setMessage(t(restore ? 'edit.restored' : 'edit.saved'));
+      afterSave?.();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
@@ -446,7 +437,7 @@ function ImageEditor({
               type="button"
               className="shrink-0 rounded px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
               disabled={busy}
-              onClick={() => void commit(true)}
+              onClick={() => void commit('restore')}
             >
               {t('edit.restore')}
             </button>
@@ -455,7 +446,7 @@ function ImageEditor({
             type="button"
             className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-sm text-white disabled:opacity-40"
             disabled={!editable || busy || (!dirty && !source?.data.recipe)}
-            onClick={() => void commit(false)}
+            onClick={() => void commit('permanent')}
           >
             {t('edit.overwrite')}
           </button>

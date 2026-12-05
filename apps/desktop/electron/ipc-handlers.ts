@@ -2,8 +2,8 @@ import { writeCollage } from './services/collage.js';
 import { renameImages } from './services/batch-rename.js';
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
-import { readEditableImage, saveCropDraft, saveEditedImage, restoreEditedImage } from './services/image-edit.js';
-import type { ImageRecipe } from './types/image-edit.js';
+import { readEditableImage, saveEditedImage, restoreEditedImage } from './services/image-edit.js';
+import type { ImageRecipe, ImageSaveMode } from './types/image-edit.js';
 import { revealFile } from './services/reveal-file.js';
 import path from 'path';
 import {
@@ -60,10 +60,8 @@ export function registerIpcHandlers(): void {
     return resolved;
   }
   ipcMain.handle('image:edit-read', async (_, file: string) => readEditableImage(await editablePath(file)));
-  ipcMain.handle('image:edit-draft', async (_, file: string, revision: string, recipe: ImageRecipe) =>
-    saveCropDraft(await editablePath(file), revision, recipe));
-  ipcMain.handle('image:edit-save', async (_, file: string, revision: string, recipe: ImageRecipe, data: Uint8Array) =>
-    saveEditedImage(await editablePath(file), revision, recipe, data));
+  ipcMain.handle('image:edit-save', async (_, file: string, revision: string, recipe: ImageRecipe, data: Uint8Array, mode?: ImageSaveMode) =>
+    saveEditedImage(await editablePath(file), revision, recipe, data, mode));
   ipcMain.handle('image:edit-restore', async (_, file: string, revision: string) =>
     restoreEditedImage(await editablePath(file), revision));
 

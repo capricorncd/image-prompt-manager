@@ -1,4 +1,5 @@
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp';
+export type ImageSaveMode = 'recoverable' | 'permanent';
 export interface ImageRecipe {
   turns: number;
   flipped: boolean;
@@ -12,4 +13,5 @@ export interface EditableImage {
   editable: boolean;
   revision: string;
   recipe: ImageRecipe | null;
+  hasUnappliedDraft: boolean;
 }

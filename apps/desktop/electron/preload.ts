@@ -14,10 +14,8 @@ const electronAPI = {
     ipcRenderer.invoke('fs:renameImages', files, prefix),
   readEditableImage: (file: string): Promise<import('./types/image-edit.js').EditableImage> =>
     ipcRenderer.invoke('image:edit-read', file),
-  saveCropDraft: (file: string, revision: string, recipe: import('./types/image-edit.js').ImageRecipe): Promise<void> =>
-    ipcRenderer.invoke('image:edit-draft', file, revision, recipe),
-  saveEditedImage: (file: string, revision: string, recipe: import('./types/image-edit.js').ImageRecipe, bytes: Uint8Array): Promise<string> =>
-    ipcRenderer.invoke('image:edit-save', file, revision, recipe, bytes),
+  saveEditedImage: (file: string, revision: string, recipe: import('./types/image-edit.js').ImageRecipe, bytes: Uint8Array, mode?: import('./types/image-edit.js').ImageSaveMode): Promise<string> =>
+    ipcRenderer.invoke('image:edit-save', file, revision, recipe, bytes, mode),
   restoreEditedImage: (file: string, revision: string): Promise<string> =>
     ipcRenderer.invoke('image:edit-restore', file, revision),
   ping(): Promise<'pong'> {
