@@ -5,6 +5,7 @@ import { useAppStore } from '../stores/app-store';
 import type { SDImageMetadata, TimelineFields } from '../types/metadata';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
+import { BatchRenameButton } from './BatchRenameButton';
 import { LargeImageModal } from './LargeImageModal';
 
 function emptyMeta(): SDImageMetadata {
@@ -76,12 +77,9 @@ export function MetadataPanel() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [editableFilename, setEditableFilename] = useState('');
-  const [batchRenameEnabled, setBatchRenameEnabled] = useState(false);
-  const [batchFilenamePrefix, setBatchFilenamePrefix] = useState('');
   const [showRawModal, setShowRawModal] = useState(false);
   const [showLargeImageModal, setShowLargeImageModal] = useState(false);
 
-  const renaming = batchMode && batchRenameEnabled;
   const meta = editedMetadata ?? emptyMeta();
   const orderedBatchSelectedPaths = useMemo(() => {
     if (batchSelectedPaths.length === 0) return [];
@@ -92,13 +90,6 @@ export function MetadataPanel() {
   useEffect(() => {
     if (selectedPath && !batchMode) setEditableFilename(getBasenameWithoutExt(selectedPath));
   }, [selectedPath, batchMode]);
-
-  useEffect(() => {
-    if (!batchMode) {
-      setBatchRenameEnabled(false);
-      setBatchFilenamePrefix('');
-    }
-  }, [batchMode]);
 
   const update = useCallback(
     (patch: Partial<SDImageMetadata>) => {
@@ -115,7 +106,7 @@ export function MetadataPanel() {
   }, [toast]);
 
   const handleSaveAs = useCallback(async () => {
-    if (renaming || saving) return;
+    if (saving) return;
     const metadataToWrite = editedMetadata ?? emptyMeta();
     if (batchMode) {
       if (orderedBatchSelectedPaths.length === 0) {
@@ -206,12 +197,11 @@ export function MetadataPanel() {
     setError,
     batchMode,
     orderedBatchSelectedPaths,
-    renaming,
     saving,
   ]);
 
   const handleOverwrite = useCallback(async () => {
-    if (renaming || saving) return;
+    if (saving) return;
     const metadataToWrite = editedMetadata ?? emptyMeta();
     if (batchMode) {
       if (orderedBatchSelectedPaths.length === 0) {
@@ -327,26 +317,14 @@ export function MetadataPanel() {
     selectImage,
     batchMode,
     orderedBatchSelectedPaths,
-    renaming,
     saving,
   ]);
 
-  async function executeRename() {
-    const prefix = batchFilenamePrefix.trim();
-    if (!renaming || saving || !prefix || orderedBatchSelectedPaths.length === 0) return;
-    setSaving(true);
+  async function executeRename(prefix: string) {
     setError(null);
-    try {
-      const changes = await window.electronAPI.renameImages(orderedBatchSelectedPaths, prefix);
-      replaceImagePaths(changes);
-      setToast(t('meta.renamedCount', { n: changes.length }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setError(message);
-      setToast(message);
-    } finally {
-      setSaving(false);
-    }
+    const changes = await window.electronAPI.renameImages(orderedBatchSelectedPaths, prefix);
+    replaceImagePaths(changes);
+    setToast(t('meta.renamedCount', { n: changes.length }));
   }
 
   if (!selectedPath && !batchMode) {
@@ -457,51 +435,32 @@ export function MetadataPanel() {
       )}
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         <div>
-          <label className="mb-1 block text-xs font-medium text-zinc-500">{t('meta.filename')}</label>
-          {batchMode ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
-                  <input
-                    type="checkbox"
-                    className="size-3.5 accent-emerald-500"
-                    checked={batchRenameEnabled}
-                    disabled={saving}
-                    onChange={(e) => setBatchRenameEnabled(e.target.checked)}
-                  />
-                  {t('meta.batchNaming')}
-                </label>
-                {renaming && batchFilenamePrefix.trim() && orderedBatchSelectedPaths.length > 0 && (
-                  <button
-                    type="button"
-                    className="rounded bg-emerald-600 px-2 py-1 text-xs text-white hover:bg-emerald-500 disabled:opacity-50"
-                    disabled={saving}
-                    onClick={executeRename}
-                  >
-                    {t('meta.executeRename')}
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                className={cn(input, 'min-w-0 flex-1', !batchRenameEnabled && 'cursor-not-allowed opacity-50')}
-                value={batchFilenamePrefix}
-                onChange={(e) => setBatchFilenamePrefix(e.target.value)}
-                placeholder={t('meta.batchFilenamePrefix')}
-                disabled={!batchRenameEnabled || saving}
-              />
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                className={cn(input, 'min-w-0 flex-1')}
-                value={editableFilename}
-                onChange={(e) => setEditableFilename(e.target.value)}
-                placeholder={t('meta.filenamePlaceholder')}
-                title={selectedPath ?? undefined}
-              />
-            </div>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            {batchMode ? (
+              <>
+                <span className="text-xs font-medium text-zinc-500">{t('meta.filename')}</span>
+                <BatchRenameButton
+                  hasSelection={orderedBatchSelectedPaths.length > 0}
+                  saving={saving}
+                  onRename={executeRename}
+                />
+              </>
+            ) : (
+              <label htmlFor="editable-filename" className="text-xs font-medium text-zinc-500">
+                {t('meta.filename')}
+              </label>
+            )}
+          </div>
+          {!batchMode && (
+            <input
+              id="editable-filename"
+              type="text"
+              className={input}
+              value={editableFilename}
+              onChange={(e) => setEditableFilename(e.target.value)}
+              placeholder={t('meta.filenamePlaceholder')}
+              title={selectedPath ?? undefined}
+            />
           )}
           <div className="flex justify-between pt-2 text-xs text-zinc-500">
             <span>
@@ -521,7 +480,6 @@ export function MetadataPanel() {
                 <label key={key} className={label}>
                   {t('timeline.' + key)}
                   <textarea
-                    readOnly={renaming}
                     className={cn(input, 'mt-1 resize-y')}
                     rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
                     value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
@@ -535,7 +493,6 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.userComment')}</label>
           <textarea
-            readOnly={renaming}
             className={cn(input, 'min-h-[200px] resize-y')}
             value={meta.userComment}
             onChange={(e) => update({ userComment: e.target.value })}
@@ -546,7 +503,6 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.prompt')}</label>
           <textarea
-            readOnly={renaming}
             className={cn(input, 'min-h-[80px] resize-y')}
             value={meta.prompt}
             onChange={(e) => update({ prompt: e.target.value })}
@@ -557,7 +513,6 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.negativePrompt')}</label>
           <textarea
-            readOnly={renaming}
             className={cn(input, 'min-h-[60px] resize-y')}
             value={meta.negativePrompt}
             onChange={(e) => update({ negativePrompt: e.target.value })}
@@ -569,7 +524,6 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.steps')}</label>
             <input
-              readOnly={renaming}
               type="number"
               className={input}
               value={meta.steps ?? ''}
@@ -581,7 +535,6 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.cfg')}</label>
             <input
-              readOnly={renaming}
               type="number"
               step="0.5"
               className={input}
@@ -595,7 +548,6 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.seed')}</label>
             <input
-              readOnly={renaming}
               type="number"
               className={input}
               value={meta.seed ?? ''}
@@ -606,7 +558,6 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.sampler')}</label>
             <input
-              readOnly={renaming}
               type="text"
               className={input}
               value={meta.sampler ?? ''}
@@ -618,7 +569,6 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.size')}</label>
           <input
-            readOnly={renaming}
             type="text"
             className={input}
             value={meta.size ?? ''}
@@ -629,7 +579,6 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.model')}</label>
           <input
-            readOnly={renaming}
             type="text"
             className={input}
             value={meta.model ?? ''}
@@ -642,7 +591,7 @@ export function MetadataPanel() {
         <button
           type="button"
           onClick={handleOverwrite}
-          disabled={saving || renaming}
+          disabled={saving}
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600/90 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
         >
           <Save className="h-4 w-4" />
@@ -651,7 +600,7 @@ export function MetadataPanel() {
         <button
           type="button"
           onClick={handleSaveAs}
-          disabled={saving || renaming}
+          disabled={saving}
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-700 disabled:opacity-50"
         >
           <Copy className="h-4 w-4" />
