@@ -41,6 +41,12 @@ const electronAPI = {
   listDirs(dirPath: string): Promise<string[]> {
     return ipcRenderer.invoke('fs:listDirs', dirPath) as Promise<string[]>;
   },
+  showImageMenu(file: string, x: number, y: number, previewLabel: string, revealLabel: string): Promise<'preview' | null> {
+    return ipcRenderer.invoke('fs:showImageMenu', file, x, y, previewLabel, revealLabel);
+  },
+  showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, removeLabel: string): Promise<'remove' | null> {
+    return ipcRenderer.invoke('fs:showDirectoryMenu', dir, x, y, openLabel, removeLabel);
+  },
   /** 从列表中移除目录并停止监听 */
   removeDirectory(dirPath: string): Promise<void> {
     return ipcRenderer.invoke('fs:removeDirectory', dirPath) as Promise<void>;

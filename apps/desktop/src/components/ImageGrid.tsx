@@ -129,15 +129,25 @@ export function ImageGrid() {
     setPathToDelete(path);
   }, []);
 
-  const handleViewLargeClick = useCallback(
-    (e: React.MouseEvent, path: string) => {
-      e.stopPropagation();
-      const idx = imagePaths.indexOf(path);
-      if (idx >= 0) setLargeImageIndex(idx);
-      setShowLargeImageModal(true);
-    },
-    [imagePaths]
-  );
+  const openLargeImage = useCallback((file: string) => {
+    const index = useAppStore.getState().imagePaths.indexOf(file);
+    if (index < 0) return;
+    setLargeImageIndex(index);
+    setShowLargeImageModal(true);
+  }, []);
+
+  const showImageMenu = useCallback(async (e: React.MouseEvent, file: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const action = await window.electronAPI.showImageMenu(
+        file, e.clientX, e.clientY, t('meta.viewLarge'), t('grid.revealFile')
+      );
+      if (action === 'preview') openLargeImage(file);
+    } catch (error) {
+      useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
+    }
+  }, [openLargeImage]);
 
   const handleConfirmDelete = useCallback(async () => {
     if (!pathToDelete || !window.electronAPI?.deleteFile) return;
@@ -199,8 +209,9 @@ export function ImageGrid() {
             role="button"
             tabIndex={0}
             onClick={() => handleSelect(path)}
+            onContextMenu={(e) => showImageMenu(e, path)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
                 handleSelect(path);
               }
@@ -222,7 +233,10 @@ export function ImageGrid() {
               />
               <button
                 type="button"
-                onClick={(e) => handleViewLargeClick(e, path)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openLargeImage(path);
+                }}
                 className={cn(
                   'absolute top-1 left-1 flex h-6 w-6 items-center justify-center rounded bg-zinc-800/90 text-zinc-400',
                   'opacity-0 transition-opacity group-hover:opacity-100',
@@ -278,7 +292,8 @@ export function ImageGrid() {
       isBatchSelected,
       handleSelect,
       handleDeleteClick,
-      handleViewLargeClick,
+      openLargeImage,
+      showImageMenu,
     ]
   );
 

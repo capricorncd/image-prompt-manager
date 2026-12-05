@@ -2,6 +2,9 @@ export type Locale = 'zh' | 'en' | 'ja';
 
 const messages: Record<Locale, Record<string, string>> = {
   zh: {
+    'grid.revealFile': '打开所在目录',
+    'sidebar.more': '更多',
+    'sidebar.removeFolder': '删除',
     'timeline.generation_prompt': '原始生成提示词',
     'timeline.setting_description': '画面描述',
     'timeline.consistency_constraints': '一致性约束（每行一条）',
@@ -67,6 +70,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   en: {
+    'grid.revealFile': 'Open containing folder',
+    'sidebar.more': 'More',
+    'sidebar.removeFolder': 'Remove',
     'timeline.generation_prompt': 'Original generation prompt',
     'timeline.setting_description': 'Image description',
     'timeline.consistency_constraints': 'Consistency constraints (one per line)',
@@ -132,6 +138,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   ja: {
+    'grid.revealFile': '保存場所を開く',
+    'sidebar.more': 'その他',
+    'sidebar.removeFolder': 'リストから削除',
     'timeline.generation_prompt': '生成時のプロンプト',
     'timeline.setting_description': '画像の説明',
     'timeline.consistency_constraints': '一貫性の条件（1行に1件）',

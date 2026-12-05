@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
+import { revealFile } from './services/reveal-file.js';
 import path from 'path';
 import {
   readImageInfo,
@@ -21,6 +22,13 @@ function getMainWindow(): BrowserWindow | null {
 
 function validateUnderRoot(filePath: string): boolean {
   return validatePathUnderRoot(filePath);
+}
+
+function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string[]) {
+  return new Promise<number | null>(resolve => {
+    const menu = Menu.buildFromTemplate(labels.map((label, index) => ({ label, click: () => resolve(index) })));
+    menu.popup({ window: win, x, y, callback: () => setImmediate(() => resolve(null)) });
+  });
 }
 
 export function registerIpcHandlers(): void {
@@ -89,6 +97,35 @@ export function registerIpcHandlers(): void {
       unwatchFns.set(key, unwatch);
     }
     return dir;
+  });
+
+  ipcMain.handle('fs:showDirectoryMenu', async (event, dir: string, x: number, y: number, openLabel: string, removeLabel: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || typeof dir !== 'string') return null;
+    const resolved = path.resolve(dir);
+    const action = await chooseMenuItem(win, x, y, [openLabel, removeLabel]);
+    if (action === 0) {
+      if (!getOpenedRoots().some(root => path.relative(root, resolved) === '') || !(await fs.promises.stat(resolved)).isDirectory()) {
+        throw new Error('Folder is no longer available');
+      }
+      const error = await shell.openPath(resolved);
+      if (error) throw new Error(error);
+    }
+    return action === 1 ? 'remove' : null;
+  });
+
+  ipcMain.handle('fs:showImageMenu', async (event, file: string, x: number, y: number, previewLabel: string, revealLabel: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || typeof file !== 'string') return null;
+    const target = path.resolve(file);
+    const belongsToList = getOpenedRoots().some(root => path.relative(root, path.dirname(target)) === '');
+    if (!belongsToList) throw new Error('Image is outside the current folder list');
+    const action = await chooseMenuItem(win, x, y, [previewLabel, revealLabel]);
+    if (action === 1) {
+      if (!(await fs.promises.stat(target)).isFile()) throw new Error('Image is no longer available');
+      await revealFile(target);
+    }
+    return action === 0 ? 'preview' : null;
   });
 
   ipcMain.handle('fs:removeDirectory', async (_, dirPath: string): Promise<void> => {

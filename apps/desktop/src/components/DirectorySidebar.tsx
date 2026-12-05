@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { FolderOpen, Folder, Trash2, GripVertical } from 'lucide-react';
+import { FolderOpen, Folder, EllipsisVertical, GripVertical } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
@@ -50,10 +50,20 @@ export function DirectorySidebar() {
     resetOnDirChange();
   };
 
-  const handleRemove = async (e: React.MouseEvent, dir: string) => {
+  const handleFolderMenu = async (e: React.MouseEvent<HTMLButtonElement>, dir: string) => {
     e.stopPropagation();
-    await window.electronAPI.removeDirectory(dir);
-    removeDirectory(dir);
+    const { left, bottom } = e.currentTarget.getBoundingClientRect();
+    try {
+      const action = await window.electronAPI.showDirectoryMenu(
+        dir, Math.round(left), Math.round(bottom), t('sidebar.openFolder'), t('sidebar.removeFolder')
+      );
+      if (action === 'remove') {
+        await window.electronAPI.removeDirectory(dir);
+        removeDirectory(dir);
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handleStartRename = useCallback((dir: string) => {
@@ -249,7 +259,12 @@ export function DirectorySidebar() {
               onDragLeave={handleRowDragLeave}
               onDrop={(e) => handleRowDrop(e, dir)}
               onClick={() => handleSelectDir(dir)}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSelectDir(dir)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  handleSelectDir(dir);
+                }
+              }}
               onDoubleClick={() => handleStartRename(dir)}
               className={cn(
                 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm',
@@ -290,10 +305,13 @@ export function DirectorySidebar() {
                   variant="ghost"
                   size="sm"
                   className="border-none p-0.5"
-                  onClick={(e: React.MouseEvent) => handleRemove(e, dir)}
-                  title={t('sidebar.remove')}
+                  onClick={(e) => handleFolderMenu(e, dir)}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  aria-label={t('sidebar.more') + ' · ' + name}
+                  aria-haspopup="menu"
+                  title={t('sidebar.more')}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <EllipsisVertical className="h-4 w-4" />
                 </UiButton>
               )}
             </div>
