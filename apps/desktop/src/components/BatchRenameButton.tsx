@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import { t } from '../i18n';
 
 interface BatchRenameButtonProps {
@@ -73,12 +74,14 @@ export function BatchRenameButton({ hasSelection, saving, onRename }: BatchRenam
             >
               {t('grid.cancel')}
             </button>
-            {hasSelection && prefix.trim() && (
+            {(running || (hasSelection && prefix.trim())) && (
               <button
                 type="submit"
                 disabled={saving || running}
-                className="rounded bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-500 disabled:opacity-50"
+                aria-busy={running}
+                className="inline-flex min-w-20 items-center justify-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 text-xs text-white hover:bg-emerald-500 disabled:opacity-75"
               >
+                {running && <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />}
                 {t('meta.executeRename')}
               </button>
             )}
