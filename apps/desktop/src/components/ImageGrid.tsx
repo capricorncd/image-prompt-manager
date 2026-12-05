@@ -324,15 +324,42 @@ export function ImageGrid() {
   }
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-900">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-700 px-3">
-        <span className="text-sm text-zinc-400">
+    <main className="@container flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-900">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b border-zinc-700 px-3 @min-[24rem]:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <span className="truncate text-sm text-zinc-400">
           {totalImageCount == null && hasMore
             ? t('grid.countMore', { n: imagePaths.length })
             : t('grid.count', { n: totalImageCount ?? imagePaths.length })}
         </span>
-        <div className="flex items-center gap-2">
-          {loading && <span className="text-xs text-zinc-500">{t('grid.loading')}</span>}
+        {(batchMode || loading) && (
+          <div className="col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-2 pb-2 @min-[24rem]:flex-nowrap @min-[24rem]:col-start-2 @min-[24rem]:row-start-1 @min-[24rem]:pb-0">
+            {loading && <span className="text-xs text-zinc-500">{t('grid.loading')}</span>}
+            {batchMode && selectedCount >= 2 && (
+              <button
+                type="button"
+                onClick={() => setCollageFiles(orderedSelection)}
+                className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-emerald-300 hover:bg-zinc-800"
+              >
+                <LayoutGrid size={14} />
+                {t('collage.title')}
+              </button>
+            )}
+            {batchMode && (
+              <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-zinc-300">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  className="size-3.5 accent-emerald-500"
+                  checked={allSelected}
+                  disabled={loading || imagePaths.length === 0}
+                  onChange={(e) => selectAll(e.currentTarget.checked)}
+                />
+                {t('grid.selectAll')}
+              </label>
+            )}
+          </div>
+        )}
+        <div className="col-start-2 row-start-1 flex h-12 items-center gap-2 whitespace-nowrap @min-[24rem]:col-start-3">
           <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-zinc-300">
             <input
               type="checkbox"
@@ -346,25 +373,6 @@ export function ImageGrid() {
             />
             {t('grid.batchMode')}
           </label>
-          {batchMode && (
-            <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-zinc-300">
-              <input
-                ref={selectAllRef}
-                type="checkbox"
-                className="size-3.5 accent-emerald-500"
-                checked={allSelected}
-                disabled={loading || imagePaths.length === 0}
-                onChange={(e) => selectAll(e.currentTarget.checked)}
-              />
-              {t('grid.selectAll')}
-            </label>
-          )}
-          {batchMode && selectedCount > 0 && (
-            <button type="button" onClick={() => setCollageFiles(orderedSelection)}
-              className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-emerald-300 hover:bg-zinc-800">
-              <LayoutGrid size={14} />{t('collage.title')}
-            </button>
-          )}
           <button
             type="button"
             onClick={handleRefresh}
