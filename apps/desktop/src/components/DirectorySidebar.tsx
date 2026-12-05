@@ -1,11 +1,15 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { FolderOpen, Folder, EllipsisVertical, GripVertical } from 'lucide-react';
+import { FolderOpen, Folder, EllipsisVertical, GripVertical, createLucideIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { UiButton } from './ui';
 
 const REORDER_TYPE = 'application/x-directory-list-item';
+
+const FolderPlusCorner = createLucideIcon('FolderPlusCorner', [
+  ['path', { d: 'M16 17h6m-3-3v6m3-8.646V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9.354', key: 'folder' }],
+]);
 
 export function DirectorySidebar() {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -227,16 +231,18 @@ export function DirectorySidebar() {
         >
           {isDraggingOver ? t('sidebar.dropHint') : t('sidebar.folders')}
         </span>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          className="ml-auto size-8 shrink-0 p-0"
+          onClick={handleOpenFolder}
+          aria-label={t('sidebar.openFolder')}
+          title={t('sidebar.openFolder')}
+        >
+          <FolderPlusCorner className="size-5" aria-hidden="true" />
+        </UiButton>
       </div>
       <div className="flex flex-1 flex-col gap-1 overflow-y-auto p-2">
-        <button
-          type="button"
-          onClick={handleOpenFolder}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-emerald-600/80 px-3 py-2 text-left text-sm font-medium text-white hover:bg-emerald-600"
-        >
-          <FolderOpen className="h-4 w-4 shrink-0" />
-          {t('sidebar.openFolder')}
-        </button>
         {directoryList.map((dir) => {
           const name = dir.replace(/^.*[/\\]/, '') || dir;
           const isActive = currentDir === dir;
