@@ -61,7 +61,7 @@ interface AppState {
   selectImage: (path: string | null, meta: SDImageMetadata | null) => void;
   setBatchMode: (enabled: boolean) => void;
   toggleBatchSelection: (path: string) => void;
-  clearBatchSelection: () => void;
+  setBatchSelection: (paths: string[]) => void;
   setRawMetadata: (tags: Record<string, unknown>) => void;
   setEditedMetadata: (meta: SDImageMetadata | null) => void;
   setError: (msg: string | null) => void;
@@ -194,10 +194,7 @@ export const useAppStore = create<AppState>((set) => ({
       return { batchSelectedPaths: [...s.batchSelectedPaths, path] };
     }),
 
-  clearBatchSelection: () =>
-    set({
-      batchSelectedPaths: [],
-    }),
+  setBatchSelection: (paths) => set({ batchSelectedPaths: paths }),
 
   setEditedMetadata: (meta) => set({ editedMetadata: meta }),
 

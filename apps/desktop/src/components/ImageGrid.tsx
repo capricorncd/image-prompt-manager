@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid } from 'react-window';
 import { CheckSquare, Maximize2, RefreshCw, Square, X } from 'lucide-react';
@@ -33,9 +33,12 @@ export function ImageGrid() {
   const selectImage = useAppStore((s) => s.selectImage);
   const setBatchMode = useAppStore((s) => s.setBatchMode);
   const toggleBatchSelection = useAppStore((s) => s.toggleBatchSelection);
-  const clearBatchSelection = useAppStore((s) => s.clearBatchSelection);
+  const setBatchSelection = useAppStore((s) => s.setBatchSelection);
+  const locale = useAppStore((s) => s.locale);
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
   const removeImagePath = useAppStore((s) => s.removeImagePath);
+  const metadataRequest = useRef(0);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 800, height: 560 });
@@ -49,9 +52,9 @@ export function ImageGrid() {
     setLoading(true);
     try {
       const { entries, total } = await window.electronAPI.listImages(currentDir);
-      setImagePaths(entries, total);
+      if (useAppStore.getState().currentDir === currentDir) setImagePaths(entries, total);
     } finally {
-      setLoading(false);
+      if (useAppStore.getState().currentDir === currentDir) setLoading(false);
     }
   }, [currentDir, setImagePaths, setLoading]);
 
@@ -80,50 +83,64 @@ export function ImageGrid() {
     loadPage();
   }, [currentDir, loading, clearImages, loadPage]);
 
-  const isBatchSelected = useCallback(
-    (path: string) => {
-      const normalized = path.replace(/\\/g, '/');
-      return batchSelectedPaths.some((p) => p.replace(/\\/g, '/') === normalized);
-    },
+  const selectedPaths = useMemo(
+    () => new Set(batchSelectedPaths.map(path => path.replace(/\\/g, '/'))),
     [batchSelectedPaths]
   );
-
-  const handleSelect = useCallback(
-    async (path: string) => {
-      if (batchMode) {
-        const currentlySelected = isBatchSelected(path);
-        toggleBatchSelection(path);
-        if (currentlySelected) {
-          if (selectedPath && selectedPath.replace(/\\/g, '/') === path.replace(/\\/g, '/')) {
-            const fallbackPath = batchSelectedPaths.find(
-              (p) => p.replace(/\\/g, '/') !== path.replace(/\\/g, '/')
-            );
-            if (fallbackPath) {
-              const fallbackMeta = await window.electronAPI.readImageMetadata(fallbackPath);
-              selectImage(fallbackPath, fallbackMeta.parameters);
-              setRawMetadata(fallbackMeta.tags);
-            } else {
-              selectImage(null, null);
-              setRawMetadata({});
-            }
-          }
-          return;
-        }
-      }
-      const meta = await window.electronAPI.readImageMetadata(path);
-      selectImage(path, meta.parameters);
-      setRawMetadata(meta.tags);
-    },
-    [
-      batchMode,
-      isBatchSelected,
-      toggleBatchSelection,
-      batchSelectedPaths,
-      selectedPath,
-      selectImage,
-      setRawMetadata,
-    ]
+  const selectedCount = useMemo(
+    () => imagePaths.reduce((n, path) => n + Number(selectedPaths.has(path.replace(/\\/g, '/'))), 0),
+    [imagePaths, selectedPaths]
   );
+  const allSelected = imagePaths.length > 0 && selectedCount === imagePaths.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selectedCount > 0 && !allSelected;
+    }
+  }, [selectedCount, allSelected, batchMode]);
+
+  const showMetadata = useCallback(async (path: string | null) => {
+    const request = ++metadataRequest.current;
+    if (!path) {
+      selectImage(null, null);
+      setRawMetadata({});
+      return;
+    }
+    const isCurrent = () => request === metadataRequest.current && useAppStore.getState().currentDir === currentDir;
+    try {
+      const meta = await window.electronAPI.readImageMetadata(path);
+      const state = useAppStore.getState();
+      if (isCurrent() && state.imagePaths.includes(path) && (!state.batchMode || state.batchSelectedPaths.includes(path))) {
+        selectImage(path, meta.parameters);
+        setRawMetadata(meta.tags);
+      }
+    } catch (error) {
+      if (isCurrent()) useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
+    }
+  }, [currentDir, selectImage, setRawMetadata]);
+
+  const handleSelect = useCallback((path: string) => {
+    if (batchMode) {
+      toggleBatchSelection(path);
+      if (selectedPaths.has(path.replace(/\\/g, '/'))) {
+        const remaining = useAppStore.getState().batchSelectedPaths;
+        if (!selectedPath || !remaining.includes(selectedPath)) {
+          void showMetadata(remaining[0] ?? null);
+        }
+        return;
+      }
+    }
+    void showMetadata(path);
+  }, [batchMode, selectedPaths, selectedPath, toggleBatchSelection, showMetadata]);
+
+  function selectAll(checked: boolean) {
+    setBatchSelection(checked ? imagePaths : []);
+    if (!checked) {
+      void showMetadata(null);
+    } else if (!selectedPath || !imagePaths.includes(selectedPath)) {
+      void showMetadata(imagePaths[0]);
+    }
+  }
 
   const handleDeleteClick = useCallback((e: React.MouseEvent, path: string) => {
     e.stopPropagation();
@@ -172,15 +189,6 @@ export function ImageGrid() {
     if (!deleting) setPathToDelete(null);
   }, [deleting]);
 
-  const handleToggleBatchMode = useCallback(() => {
-    if (batchMode) {
-      setBatchMode(false);
-      clearBatchSelection();
-      return;
-    }
-    setBatchMode(true);
-  }, [batchMode, setBatchMode, clearBatchSelection]);
-
   const { width: gridWidth, height: gridHeight } = size;
   const widthForColumns = Math.max(MIN_CELL_SIZE, gridWidth - GAP);
   const columnCount = Math.max(1, Math.floor((widthForColumns + GAP) / (MIN_CELL_SIZE + GAP)));
@@ -194,7 +202,7 @@ export function ImageGrid() {
       const path = imagePaths[index];
       if (!path) return <div style={style} />;
       const name = path.replace(/^.*[/\\]/, '');
-      const isSelected = batchMode ? isBatchSelected(path) : selectedPath === path;
+      const isSelected = batchMode ? selectedPaths.has(path.replace(/\\/g, '/')) : selectedPath === path;
       return (
         <div
           style={{
@@ -264,8 +272,9 @@ export function ImageGrid() {
                     ? 'text-zinc-100 hover:bg-zinc-700 focus:ring-emerald-500'
                     : 'text-zinc-400 hover:bg-red-600/90 hover:text-white focus:ring-red-500'
                 )}
-                title={batchMode ? t('grid.batchSelect') : t('grid.deleteImage')}
-                aria-label={batchMode ? t('grid.batchSelect') : t('sidebar.remove')}
+                title={batchMode ? t('grid.selectImage') : t('grid.deleteImage')}
+                aria-label={batchMode ? t('grid.selectImage') + ' · ' + name : t('sidebar.remove')}
+                aria-pressed={batchMode ? isSelected : undefined}
               >
                 {batchMode ? (
                   isSelected ? (
@@ -291,7 +300,8 @@ export function ImageGrid() {
       imageRevisions,
       selectedPath,
       batchMode,
-      isBatchSelected,
+      selectedPaths,
+      locale,
       handleSelect,
       handleDeleteClick,
       openLargeImage,
@@ -317,22 +327,32 @@ export function ImageGrid() {
         </span>
         <div className="flex items-center gap-2">
           {loading && <span className="text-xs text-zinc-500">{t('grid.loading')}</span>}
-          <button
-            type="button"
-            onClick={handleToggleBatchMode}
-            disabled={loading}
-            className={cn(
-              'flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors',
-              batchMode
-                ? 'bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30'
-                : 'text-zinc-400 hover:bg-zinc-700/80 hover:text-zinc-200',
-              'disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-zinc-400'
-            )}
-            title={batchMode ? t('grid.batchCancel') : t('grid.batchSelect')}
-          >
-            {batchMode ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-            {batchMode ? t('grid.batchCancel') : t('grid.batchSelect')}
-          </button>
+          <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-zinc-300">
+            <input
+              type="checkbox"
+              className="size-3.5 accent-emerald-500"
+              checked={batchMode}
+              disabled={loading}
+              onChange={(e) => {
+                metadataRequest.current++;
+                setBatchMode(e.currentTarget.checked);
+              }}
+            />
+            {t('grid.batchMode')}
+          </label>
+          {batchMode && (
+            <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-zinc-300">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                className="size-3.5 accent-emerald-500"
+                checked={allSelected}
+                disabled={loading || imagePaths.length === 0}
+                onChange={(e) => selectAll(e.currentTarget.checked)}
+              />
+              {t('grid.selectAll')}
+            </label>
+          )}
           <button
             type="button"
             onClick={handleRefresh}
