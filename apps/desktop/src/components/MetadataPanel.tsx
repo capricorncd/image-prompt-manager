@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Save, Copy, X, ImageIcon, CheckSquare, Square } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
-import type { SDImageMetadata } from '../types/metadata';
+import type { SDImageMetadata, TimelineFields } from '../types/metadata';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { LargeImageModal } from './LargeImageModal';
@@ -106,7 +106,7 @@ export function MetadataPanel() {
 
   const update = useCallback(
     (patch: Partial<SDImageMetadata>) => {
-      setEditedMetadata(meta ? { ...meta, ...patch } : null);
+      setEditedMetadata(meta ? { ...meta, ...patch, standardEdited: true } : null);
     },
     [meta, setEditedMetadata]
   );
@@ -384,6 +384,16 @@ export function MetadataPanel() {
 
   const label = 'block text-xs font-medium text-zinc-500 mb-1';
 
+  const timelineFields: (keyof TimelineFields)[] = [
+    'generation_prompt', 'setting_description', 'consistency_constraints', 'asset_name', 'asset_type',
+  ];
+  function editTimeline(key: keyof TimelineFields, value: string) {
+    const edits = { ...meta.timelineEdits };
+    if (!batchMode && value === (meta.timeline?.[key] ?? '')) delete edits[key];
+    else edits[key] = value;
+    setEditedMetadata({ ...meta, timelineEdits: Object.keys(edits).length ? edits : undefined });
+  }
+
   const input =
     'w-full rounded border border-zinc-600 bg-zinc-800/80 px-2 py-1.5 text-sm text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50';
 
@@ -512,6 +522,27 @@ export function MetadataPanel() {
             <span>{String(rawMetadata.FileSize ?? '')}</span>
           </div>
         </div>
+        {meta.timelineError && (
+          <p role="alert" className="text-xs text-amber-300">{t('timeline.readError')} {meta.timelineError}</p>
+        )}
+        {(meta.timeline || (batchMode && orderedBatchSelectedPaths.length > 0 && orderedBatchSelectedPaths.every(p => /\.(png|jpe?g|webp|gif|tiff?)$/i.test(p)))) && !meta.timelineError && (
+          <details key={selectedPath} open={meta.timeline?.present || undefined} className="rounded border border-zinc-700 p-2">
+            <summary className="cursor-pointer text-sm text-zinc-200">ComfyUI Timeline</summary>
+            <div className="mt-2 space-y-2">
+              {timelineFields.map(key => (
+                <label key={key} className={label}>
+                  {t('timeline.' + key)}
+                  <textarea
+                    className={cn(input, 'mt-1 resize-y')}
+                    rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
+                    value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
+                    onChange={e => editTimeline(key, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
         <div>
           <label className={label}>{t('meta.userComment')}</label>
           <textarea

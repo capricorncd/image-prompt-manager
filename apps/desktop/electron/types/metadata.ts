@@ -1,7 +1,23 @@
 /**
  * Stable Diffusion 图片元数据结构（与 WebUI 保存的 parameters 对应）
  */
+export interface TimelineFields {
+  asset_name: string;
+  asset_type: string;
+  generation_prompt: string;
+  setting_description: string;
+  consistency_constraints: string;
+}
+
+export interface TimelineInfo extends TimelineFields {
+  present: boolean;
+}
+
 export interface SDImageMetadata {
+  timeline?: TimelineInfo;
+  timelineError?: string;
+  timelineEdits?: Partial<TimelineFields>;
+  standardEdited?: boolean;
   /** 正向提示词（第一行） */
   prompt: string;
   /** 负向提示词（Negative prompt: 后的内容） */

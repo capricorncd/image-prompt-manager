@@ -226,7 +226,7 @@ export function registerIpcHandlers(): void {
           defaultPath,
           title: '另存为',
           buttonLabel: '保存',
-          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }],
+          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff'] }],
         });
         if (result.canceled || !result.filePath) return null;
         return result.filePath;
@@ -246,7 +246,7 @@ export function registerIpcHandlers(): void {
         defaultPath: normalized,
         title: '另存为',
         filters: [
-          { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] },
+          { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff'] },
           { name: 'All Files', extensions: ['*'] },
         ],
       });

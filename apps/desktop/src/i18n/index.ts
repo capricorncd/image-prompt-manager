@@ -2,6 +2,12 @@ export type Locale = 'zh' | 'en' | 'ja';
 
 const messages: Record<Locale, Record<string, string>> = {
   zh: {
+    'timeline.generation_prompt': '原始生成提示词',
+    'timeline.setting_description': '画面描述',
+    'timeline.consistency_constraints': '一致性约束（每行一条）',
+    'timeline.asset_name': '素材名称',
+    'timeline.asset_type': '素材类型',
+    'timeline.readError': 'Timeline 元数据读取失败。',
     'menu.file': '文件',
     'menu.language': '语言',
     'menu.openFolder': '打开文件夹',
@@ -61,6 +67,12 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   en: {
+    'timeline.generation_prompt': 'Original generation prompt',
+    'timeline.setting_description': 'Image description',
+    'timeline.consistency_constraints': 'Consistency constraints (one per line)',
+    'timeline.asset_name': 'Asset name',
+    'timeline.asset_type': 'Asset type',
+    'timeline.readError': 'Could not read Timeline metadata.',
     'menu.file': 'File',
     'menu.language': 'Language',
     'menu.openFolder': 'Open Folder',
@@ -120,6 +132,12 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   ja: {
+    'timeline.generation_prompt': '生成時のプロンプト',
+    'timeline.setting_description': '画像の説明',
+    'timeline.consistency_constraints': '一貫性の条件（1行に1件）',
+    'timeline.asset_name': '素材名',
+    'timeline.asset_type': '素材の種類',
+    'timeline.readError': 'Timeline メタデータを読み込めません。',
     'menu.file': 'ファイル',
     'menu.language': '言語',
     'menu.openFolder': 'フォルダを開く',

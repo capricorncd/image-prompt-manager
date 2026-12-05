@@ -4,7 +4,7 @@ import chokidar from 'chokidar';
 import type { FSWatcher } from 'chokidar';
 import { isPathUnderBase } from './path-validator.js';
 
-const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']);
+const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
 
 function isImageFile(name: string): boolean {
   return IMAGE_EXT.has(path.extname(name).toLowerCase());

@@ -1,4 +1,6 @@
 import fs from 'fs';
+import path from 'node:path';
+import { readTimeline, writeTimeline } from './timeline-metadata.js';
 import { exiftool } from 'exiftool-vendored';
 import type { SDImageMetadata, PNGMetadata } from '../types/metadata.js';
 import { parseSDParameters, serializeSDParameters } from './sd-params.js';
@@ -26,18 +28,21 @@ export const getEmptyParameters = (): SDImageMetadata => ({
  * 优先使用 PNG tEXt 键 "parameters"，其次 EXIF UserComment。
  */
 export async function readImageInfo(filePath: string): Promise<PNGMetadata> {
+  let tags: Record<string, unknown> = {};
   try {
-    const tags = (await exiftool.read(filePath)) as Record<string, unknown>;
-    return {
-      tags,
-      parameters: parseSDParameters(
-        String(tags[PNG_PARAMETERS_TAG] ?? ''),
-        String(tags[EXIF_USER_COMMENT_TAG] ?? '')
-      ),
-    };
+    tags = (await exiftool.read(filePath)) as Record<string, unknown>;
   } catch {
-    return { tags: {}, parameters: getEmptyParameters() };
+    // PNG Timeline chunks remain accessible when ExifTool is unavailable.
   }
+  const parameters = parseSDParameters(String(tags[PNG_PARAMETERS_TAG] ?? ''), String(tags[EXIF_USER_COMMENT_TAG] ?? ''));
+  try {
+    const { timeline, raw } = await readTimeline(filePath, String(tags.ImageDescription ?? ''));
+    if (timeline) parameters.timeline = timeline;
+    if (raw && Object.keys(raw).length) tags.Timeline = raw;
+  } catch (error) {
+    parameters.timelineError = error instanceof Error ? error.message : String(error);
+  }
+  return { tags, parameters };
 }
 
 /** 是否有 SD WebUI 格式数据（负向提示词或 Steps/Sampler/Seed 等） */
@@ -87,7 +92,7 @@ const WRITE_OVERWRITE_ARGS = ['-overwrite_original'];
  * 仅修改指定文件的元数据（原地写入）。
  * 有 SD WebUI 数据则按 SD 格式写回，没有则只写入正向提示词。
  */
-export async function writeImageInfo(filePath: string, meta: SDImageMetadata): Promise<void> {
+async function writeStandard(filePath: string, meta: SDImageMetadata): Promise<void> {
   const value = getValueToWrite(meta);
   const tags: Record<string, string> = {
     [PNG_PARAMETERS_TAG]: value,
@@ -102,13 +107,48 @@ export async function writeImageInfo(filePath: string, meta: SDImageMetadata): P
  * 另存为：复制原图到目标路径，再对新文件写入元数据。
  * 不覆盖原图，保证图像二进制不被破坏，只修改/添加 Text Chunk。
  */
-export async function saveImageWithMetadata(
+async function stageImageWithMetadata(
   originalPath: string,
   meta: SDImageMetadata,
   targetPath: string
 ): Promise<void> {
-  await fs.promises.copyFile(originalPath, targetPath);
-  await writeImageInfo(targetPath, meta);
+  // Stage all requested edits together; a failed edit must leave both source and target intact.
+  const baseline = await fs.promises.stat(originalPath, { bigint: true });
+  const stage = await fs.promises.mkdtemp(path.join(path.dirname(targetPath), '.ipm-'));
+  try {
+    const tempFile = path.join(stage, 'image' + path.extname(originalPath));
+    await fs.promises.copyFile(originalPath, tempFile);
+    const edits = meta.timelineEdits;
+    if (meta.standardEdited || (!meta.timeline?.present && !edits && !meta.timelineError)) {
+      await writeStandard(tempFile, meta);
+    }
+    if (edits && Object.keys(edits).length) await writeTimeline(tempFile, path.basename(originalPath), edits);
+    const current = await fs.promises.stat(originalPath, { bigint: true });
+    if (current.ino !== baseline.ino || current.mtimeNs !== baseline.mtimeNs || current.size !== baseline.size) {
+      throw new Error('Image changed while saving. Reopen the image and retry.');
+    }
+    await fs.promises.rename(tempFile, targetPath);
+  } finally {
+    await fs.promises.rm(stage, { recursive: true, force: true });
+  }
+}
+
+const inFlight = new Set<string>();
+
+export async function saveImageWithMetadata(source: string, meta: SDImageMetadata, target: string) {
+  const absolute = path.resolve(target);
+  const key = process.platform === 'win32' ? absolute.toLowerCase() : absolute;
+  if (inFlight.has(key)) throw new Error('Another save is in progress for this image.');
+  inFlight.add(key);
+  try {
+    await stageImageWithMetadata(source, meta, absolute);
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+export async function writeImageInfo(filePath: string, meta: SDImageMetadata): Promise<void> {
+  return saveImageWithMetadata(filePath, meta, filePath);
 }
 
 /** 应用退出时关闭 exiftool 子进程 */
