@@ -74,9 +74,14 @@ export function CollagePreview({
     drag.current = null;
     setTarget(-1);
   }
-  const outline = plan.boxes[mode === 'adjust' ? active : target];
+  const outline = plan.boxes[mode === 'sort' && target >= 0 ? target : active];
   return (
-    <div className="[container-type:size] flex h-full w-full items-center justify-center overflow-hidden">
+    <div
+      className="[container-type:size] flex h-full w-full items-center justify-center overflow-hidden"
+      onPointerDown={(e) => {
+        if (!disabled && e.button === 0 && e.isPrimary && e.target === e.currentTarget) onSelect(-1);
+      }}
+    >
       <div
         className="relative"
         style={{
@@ -87,13 +92,17 @@ export function CollagePreview({
         <canvas
           ref={canvas}
           aria-label={t('collage.preview')}
+          title={t(mode === 'sort' ? 'collage.dragSort' : 'collage.dragPan')}
           className="absolute inset-0 block h-full w-full touch-none"
           style={{ cursor: disabled ? 'default' : mode === 'adjust' ? 'move' : 'grab' }}
           onPointerDown={(e) => {
             if (disabled || e.button !== 0 || !e.isPrimary) return;
             const pos = point(e);
             const item = items[pos.index];
-            if (!item) return;
+            if (!item) {
+              onSelect(-1);
+              return;
+            }
             drag.current = { id: e.pointerId, from: pos.index, x: pos.x, y: pos.y, start: item.edit };
             e.currentTarget.setPointerCapture(e.pointerId);
             onSelect(pos.index);

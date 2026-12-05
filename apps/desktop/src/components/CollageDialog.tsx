@@ -55,9 +55,10 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
   const [layout, setLayout] = useState<Layout>('auto');
   const [items, setItems] = useState<CollageItem[]>([]);
   const [loaded, setLoaded] = useState(0);
-  const [mode, setMode] = useState<PreviewMode>('sort');
-  const [active, setActive] = useState(0);
+  const [mode, setMode] = useState<PreviewMode>('adjust');
+  const [active, setActive] = useState(-1);
   const chosen = items[active];
+  const cellEdit = chosen?.edit ?? initialCell;
   const [busy, setBusy] = useState<'current' | 'other' | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
@@ -151,9 +152,9 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
         e.preventDefault();
         if (!lock.current) onClose();
       }}
-      className="m-auto w-[min(60rem,94vw)] max-w-none rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 shadow-2xl backdrop:bg-black/70"
+      className="m-auto h-[94vh] max-h-none w-[94vw] max-w-none flex-col overflow-x-hidden overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 shadow-2xl open:flex backdrop:bg-black/70"
     >
-      <header className="flex items-center gap-3 border-b border-zinc-700 px-5 py-3">
+      <header className="flex shrink-0 items-center gap-3 border-b border-zinc-700 px-5 py-3">
         <h2 id="collage-title" className="text-base font-semibold">
           {t('collage.title')}
         </h2>
@@ -168,8 +169,8 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
           <X size={18} />
         </button>
       </header>
-      <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_13rem]">
-        <div className="flex h-[min(50vh,26rem)] items-center justify-center overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+      <div className="grid flex-1 grid-rows-[minmax(12rem,1fr)_auto] gap-4 p-4 sm:min-h-0 sm:grid-cols-[minmax(0,1fr)_13rem] sm:grid-rows-[minmax(0,1fr)]">
+        <div className="flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950 p-3">
           {plan ? (
             <CollagePreview
               items={items}
@@ -195,7 +196,7 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
             </p>
           )}
         </div>
-        <fieldset disabled={!!busy} className="min-w-0 space-y-4">
+        <fieldset disabled={!!busy} className="min-w-0 space-y-4 sm:overflow-y-auto">
           <div role="group" aria-label={t('collage.layout')}>
             <div className="mb-2 text-xs font-medium text-zinc-400">{t('collage.layout')}</div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -248,68 +249,89 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
           </label>
         </fieldset>
       </div>
-      {chosen && (
-        <fieldset disabled={!!busy} className="mx-4 mb-4 space-y-2 rounded-lg border border-zinc-700 p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label={t('collage.operation')} className="flex rounded bg-zinc-950 p-0.5">
-              {(['sort', 'adjust'] as const).map((action) => (
-                <button
-                  type="button"
-                  key={action}
-                  aria-pressed={action === mode}
-                  onClick={() => setMode(action)}
-                  className="rounded px-2.5 py-1 text-xs text-zinc-400 aria-pressed:bg-zinc-700 aria-pressed:text-white"
-                >
-                  {t('collage.' + action)}
-                </button>
-              ))}
-            </div>
-            <select
-              aria-label={t('collage.cell')}
-              value={active}
-              onChange={(e) => setActive(Number(e.target.value))}
-              className="max-w-[18rem] min-w-0 flex-1 truncate rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs"
+      <fieldset disabled={!!busy} className="mx-4 mb-4 shrink-0 space-y-2 rounded-lg border border-zinc-700 p-3">
+        <div
+          role="tablist"
+          aria-label={t('collage.operation')}
+          className="inline-flex rounded bg-zinc-950 p-0.5"
+          onKeyDown={(e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            let next: PreviewMode = mode === 'sort' ? 'adjust' : 'sort';
+            if (e.key === 'Home') next = 'sort';
+            if (e.key === 'End') next = 'adjust';
+            setMode(next);
+            e.currentTarget.querySelector<HTMLButtonElement>(`#collage-tab-${next}`)?.focus();
+          }}
+        >
+          {(['sort', 'adjust'] as const).map((action) => (
+            <button
+              type="button"
+              key={action}
+              id={`collage-tab-${action}`}
+              role="tab"
+              aria-selected={action === mode}
+              aria-controls="collage-panel"
+              tabIndex={action === mode ? 0 : -1}
+              onClick={() => setMode(action)}
+              className="rounded px-2.5 py-1 text-xs text-zinc-400 aria-selected:bg-zinc-700 aria-selected:text-white"
             >
-              {items.map((item, i) => (
-                <option key={item.path} value={i}>
-                  {i + 1}. {item.path.split(/[\\/]/).pop()}
-                </option>
-              ))}
-            </select>
-            {mode === 'sort' && (
-              <>
-                <button
-                  type="button"
-                  title={t('collage.earlier')}
-                  aria-label={t('collage.earlier')}
-                  disabled={active === 0}
-                  onClick={() => reorder(active, active - 1)}
-                  className="rounded border border-zinc-600 p-1 disabled:opacity-30"
-                >
-                  <ArrowLeft size={15} />
-                </button>
-                <button
-                  type="button"
-                  title={t('collage.later')}
-                  aria-label={t('collage.later')}
-                  disabled={active === items.length - 1}
-                  onClick={() => reorder(active, active + 1)}
-                  className="rounded border border-zinc-600 p-1 disabled:opacity-30"
-                >
-                  <ArrowRight size={15} />
-                </button>
-              </>
-            )}
-            <span className="text-xs text-zinc-400">
-              {t(mode === 'sort' ? 'collage.dragSort' : 'collage.dragPan')}
-            </span>
-          </div>
-          {mode === 'adjust' && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              {t('collage.' + action)}
+            </button>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          id="collage-panel"
+          aria-labelledby={`collage-tab-${mode}`}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <select
+            aria-label={t('collage.cell')}
+            value={active}
+            onChange={(e) => setActive(Number(e.target.value))}
+            className="max-w-[18rem] min-w-[7rem] flex-1 truncate rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs"
+          >
+            <option value={-1}>{t('collage.selectCell')}</option>
+            {items.map((item, i) => (
+              <option key={item.path} value={i}>
+                {i + 1}. {item.path.split(/[\\/]/).pop()}
+              </option>
+            ))}
+          </select>
+          {mode === 'sort' ? (
+            <>
+              <button
+                type="button"
+                title={t('collage.earlier')}
+                aria-label={t('collage.earlier')}
+                disabled={!chosen || active === 0}
+                onClick={() => reorder(active, active - 1)}
+                className="rounded border border-zinc-600 p-1 disabled:opacity-30"
+              >
+                <ArrowLeft size={15} />
+              </button>
+              <button
+                type="button"
+                title={t('collage.later')}
+                aria-label={t('collage.later')}
+                disabled={!chosen || active === items.length - 1}
+                onClick={() => reorder(active, active + 1)}
+                className="rounded border border-zinc-600 p-1 disabled:opacity-30"
+              >
+                <ArrowRight size={15} />
+              </button>
+            </>
+          ) : (
+            <fieldset
+              disabled={!chosen || !plan}
+              aria-label={t('collage.adjust')}
+              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs disabled:opacity-45"
+            >
               <select
                 aria-label={t('collage.fit')}
                 className="rounded border border-zinc-600 bg-zinc-800 px-2 py-1"
-                value={chosen.edit.fit}
+                value={cellEdit.fit}
                 onChange={(e) => editCell(active, { fit: e.target.value as CellEdit['fit'] })}
               >
                 {(['auto', 'contain', 'cover'] as const).map((fit) => (
@@ -326,11 +348,11 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
                   min={25}
                   max={400}
                   step={5}
-                  value={Math.round(chosen.edit.zoom * 100)}
+                  value={Math.round(cellEdit.zoom * 100)}
                   onChange={(e) => editCell(active, { zoom: Number(e.target.value) / 100 })}
                   className="w-24 accent-emerald-500"
                 />
-                <span className="w-9 tabular-nums">{Math.round(chosen.edit.zoom * 100)}%</span>
+                <span className="w-9 tabular-nums">{Math.round(cellEdit.zoom * 100)}%</span>
               </label>
               <div className="flex items-center gap-1">
                 <button
@@ -338,17 +360,17 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
                   title={t('edit.rotate')}
                   aria-label={t('edit.rotate')}
                   className="rounded p-1 hover:bg-zinc-700"
-                  onClick={() => editCell(active, { turns: (chosen.edit.turns + 3) % 4 })}
+                  onClick={() => editCell(active, { turns: (cellEdit.turns + 3) % 4 })}
                 >
                   <RotateCcw size={15} />
                 </button>
-                <span className="w-7 text-center tabular-nums">{chosen.edit.turns * 90}°</span>
+                <span className="w-7 text-center tabular-nums">{cellEdit.turns * 90}°</span>
                 <button
                   type="button"
                   title={t('collage.cw')}
                   aria-label={t('collage.cw')}
                   className="rounded p-1 hover:bg-zinc-700"
-                  onClick={() => editCell(active, { turns: (chosen.edit.turns + 1) % 4 })}
+                  onClick={() => editCell(active, { turns: (cellEdit.turns + 1) % 4 })}
                 >
                   <RotateCw size={15} />
                 </button>
@@ -356,14 +378,17 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
               <button
                 type="button"
                 onClick={() => editCell(active, initialCell)}
-                className="ml-auto rounded px-2 py-1 text-zinc-300 hover:bg-zinc-700"
+                className="rounded px-2 py-1 text-zinc-300 hover:bg-zinc-700"
               >
                 {t('collage.reset')}
               </button>
-            </div>
+            </fieldset>
           )}
-        </fieldset>
-      )}
+          <span className="hidden text-xs text-zinc-400 xl:inline">
+            {t(mode === 'sort' ? 'collage.dragSort' : 'collage.dragPan')}
+          </span>
+        </div>
+      </fieldset>
       {error && (
         <p role="alert" className="mx-4 mb-2 max-h-16 overflow-y-auto text-xs break-all text-amber-300">
           {error}
@@ -374,7 +399,7 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
           {t('collage.saved')} {saved}
         </p>
       )}
-      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-700 px-4 py-3">
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-700 px-4 py-3">
         <span className="mr-auto text-xs text-zinc-400">
           {plan && `PNG · ${plan.width} × ${plan.height} px`}
         </span>
