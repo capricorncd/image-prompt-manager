@@ -7,7 +7,7 @@ const fieldNames = new Set([
   'ImageDescription', 'parameters', 'prompt',
 ]);
 
-function* chunks(png: Buffer) {
+export function* pngChunks(png: Buffer) {
   if (!png.subarray(0, 8).equals(signature)) throw new Error('Invalid PNG signature');
   for (let start = 8; start + 12 <= png.length;) {
     const length = png.readUInt32BE(start);
@@ -29,7 +29,7 @@ function* chunks(png: Buffer) {
 
 export function readPngFields(png: Buffer): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
-  for (const { start, end, type, key, data, separator } of chunks(png)) {
+  for (const { start, end, type, key, data, separator } of pngChunks(png)) {
     if (!fieldNames.has(key)) continue;
     if (crc32(png.subarray(start + 4, end - 4)) !== png.readUInt32BE(end - 4)) {
       throw new Error('PNG text checksum mismatch: ' + key);
@@ -66,7 +66,7 @@ function internationalText(key: string, value: string) {
 
 export function replacePngFields(png: Buffer, changes: Record<string, string>) {
   const parts: Buffer[] = [signature];
-  for (const { start, end, type, key } of chunks(png)) {
+  for (const { start, end, type, key } of pngChunks(png)) {
     if (Object.hasOwn(changes, key)) continue;
     if (type === 'IEND') {
       for (const [name, value] of Object.entries(changes)) parts.push(internationalText(name, value));

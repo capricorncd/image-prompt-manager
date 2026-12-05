@@ -8,6 +8,12 @@ export type DirChangedPayload = { event: 'add' | 'unlink' | 'change'; fullPath: 
  * 对应 .cursorrules：nodeIntegration=false, contextIsolation=true，通过 preload 桥接。
  */
 const electronAPI = {
+  readEditableImage: (file: string): Promise<import('./types/image-edit.js').EditableImage> =>
+    ipcRenderer.invoke('image:edit-read', file),
+  saveEditedImage: (file: string, revision: string, recipe: import('./types/image-edit.js').ImageRecipe, bytes: Uint8Array): Promise<string> =>
+    ipcRenderer.invoke('image:edit-save', file, revision, recipe, bytes),
+  restoreEditedImage: (file: string, revision: string): Promise<string> =>
+    ipcRenderer.invoke('image:edit-restore', file, revision),
   ping(): Promise<'pong'> {
     return ipcRenderer.invoke('app:ping') as Promise<'pong'>;
   },

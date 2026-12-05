@@ -1,5 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
+import { readEditableImage, saveEditedImage, restoreEditedImage } from './services/image-edit.js';
+import type { ImageRecipe } from './types/image-edit.js';
 import { revealFile } from './services/reveal-file.js';
 import path from 'path';
 import {
@@ -32,6 +34,20 @@ function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string
 }
 
 export function registerIpcHandlers(): void {
+  async function editablePath(file: string) {
+    if (typeof file !== 'string') throw new Error('Invalid image path');
+    const resolved = await fs.promises.realpath(file);
+    const parents = await Promise.all(getOpenedRoots().map(root => fs.promises.realpath(root).catch(() => '')));
+    if (!parents.some(root => root && path.relative(root, path.dirname(resolved)) === '') ||
+        !/\.(png|jpe?g|webp|bmp|gif|tiff?)$/i.test(resolved)) throw new Error('Image is outside the open folders');
+    return resolved;
+  }
+  ipcMain.handle('image:edit-read', async (_, file: string) => readEditableImage(await editablePath(file)));
+  ipcMain.handle('image:edit-save', async (_, file: string, revision: string, recipe: ImageRecipe, data: Uint8Array) =>
+    saveEditedImage(await editablePath(file), revision, recipe, data));
+  ipcMain.handle('image:edit-restore', async (_, file: string, revision: string) =>
+    restoreEditedImage(await editablePath(file), revision));
+
   ipcMain.handle('app:ping', (): 'pong' => 'pong');
 
   ipcMain.handle('dialog:openDirectory', async (): Promise<string | null> => {

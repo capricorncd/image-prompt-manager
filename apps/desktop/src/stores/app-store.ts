@@ -32,6 +32,8 @@ const EMPTY_METADATA: SDImageMetadata = {
 };
 
 interface AppState {
+  imageRevisions: Record<string, string>;
+  setImageRevision: (file: string, revision: string) => void;
   directoryList: string[];
   currentDir: string | null;
   imagePaths: string[];
@@ -75,6 +77,8 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set) => ({
+  imageRevisions: {},
+  setImageRevision: (file, revision) => set(state => ({ imageRevisions: { ...state.imageRevisions, [file]: revision } })),
   directoryList: [],
   currentDir: null,
   imagePaths: [],

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, nativeImage, shell, protocol, net, session } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { registerIpcHandlers, onAppQuit, setupAppMenu } from './ipc-handlers.js';
 import { validatePathUnderRoot } from './shared-state.js';
 
@@ -71,12 +71,11 @@ function registerLocalImageProtocol(): void {
     if (!pathParam) {
       return new Response('Missing path', { status: 400 });
     }
-    const filePath = decodeURIComponent(pathParam);
+    const filePath = pathParam;
     if (!validatePathUnderRoot(filePath)) {
       return new Response('Forbidden', { status: 403 });
     }
-    const fileUrl = 'file:///' + filePath.replace(/\\/g, '/');
-    return net.fetch(fileUrl);
+    return net.fetch(pathToFileURL(filePath).href);
   });
 }
 
@@ -86,7 +85,7 @@ function setContentSecurityPolicy(): void {
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: local:",
+    "img-src 'self' data: blob: local:",
     "connect-src 'self' ws: wss: https:",
     "frame-ancestors 'none'",
   ].join('; ');

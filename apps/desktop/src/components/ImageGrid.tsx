@@ -20,6 +20,7 @@ interface CellProps {
 export function ImageGrid() {
   const currentDir = useAppStore((s) => s.currentDir);
   const imagePaths = useAppStore((s) => s.imagePaths);
+  const imageRevisions = useAppStore(s => s.imageRevisions);
   const hasMore = useAppStore((s) => s.hasMore);
   const totalImageCount = useAppStore((s) => s.totalImageCount);
   const loading = useAppStore((s) => s.loading);
@@ -225,7 +226,7 @@ export function ImageGrid() {
           >
             <div className="group relative flex aspect-square items-center justify-center overflow-hidden p-1">
               <img
-                src={`local://image?path=${encodeURIComponent(path)}`}
+                src={`local://image?path=${encodeURIComponent(path)}&v=${imageRevisions[path] ?? ''}`}
                 alt=""
                 className="h-full w-full object-contain"
                 loading="lazy"
@@ -287,6 +288,7 @@ export function ImageGrid() {
     [
       imagePaths,
       columnCount,
+      imageRevisions,
       selectedPath,
       batchMode,
       isBatchSelected,
