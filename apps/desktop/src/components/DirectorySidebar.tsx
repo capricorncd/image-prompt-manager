@@ -35,13 +35,15 @@ export function DirectorySidebar() {
   }, [editingDir]);
 
   const handleOpenFolder = async () => {
-    const dir = await window.electronAPI.openDirectory();
-    if (!dir) return;
-    setLoading(true);
     setError(null);
-    addDirectory(dir);
-    setCurrentDir(dir);
-    setLoading(false);
+    try {
+      const dir = await window.electronAPI.openDirectory();
+      if (!dir) return;
+      addDirectory(dir);
+      if (dir !== useAppStore.getState().currentDir) setCurrentDir(dir);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handleSelectDir = (dir: string) => {
@@ -122,7 +124,7 @@ export function DirectorySidebar() {
 
   const handleDragOver = (e: React.DragEvent) => {
     // 内部列表排序拖拽：不接管，让列表行自己成为 drop 目标
-    if (e.dataTransfer.types.includes(REORDER_TYPE)) return;
+    if (!e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes(REORDER_TYPE)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     setIsDraggingOver(true);
@@ -182,34 +184,28 @@ export function DirectorySidebar() {
     e.preventDefault();
     setIsDraggingOver(false);
     if (e.dataTransfer.types.includes(REORDER_TYPE)) return;
-    const files = e.dataTransfer.files;
-    if (!files?.length || typeof window.electronAPI.getPathForDroppedFile !== 'function') return;
-    // 在 contextIsolation 下必须通过 preload 的 webUtils.getPathForFile 获取路径
-    const paths: string[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const path = window.electronAPI.getPathForDroppedFile(files[i]);
-      if (path) paths.push(path);
-    }
-    if (paths.length === 0) return;
-    setLoading(true);
+    if (!e.dataTransfer.types.includes('Files')) return;
     setError(null);
-    const added: string[] = [];
-    for (const p of paths) {
-      const dir = await window.electronAPI.addDirectoryByPath(p);
-      if (dir) {
+    try {
+      // Read native paths synchronously while the drop event still owns the files.
+      const files = e.dataTransfer.files.length
+        ? Array.from(e.dataTransfer.files)
+        : Array.from(e.dataTransfer.items, item => item.getAsFile()).filter(file => file !== null);
+      const paths = new Set(files.map(file => window.electronAPI.getPathForDroppedFile(file)).filter(Boolean));
+      let first: string | null = null;
+      for (const path of paths) {
+        const dir = await window.electronAPI.addDirectoryByPath(path);
+        if (!dir) continue;
         addDirectory(dir);
-        added.push(dir);
+        first ??= dir;
       }
-    }
-    if (added.length > 0) {
-      clearImages();
-      setCurrentDir(null);
-      queueMicrotask(() => {
-        setCurrentDir(added[0]);
-        setLoading(false);
-      });
-    } else {
-      setLoading(false);
+      if (!first) {
+        setError(t('sidebar.dropFailed'));
+      } else if (first !== useAppStore.getState().currentDir) {
+        setCurrentDir(first);
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
     }
   };
 

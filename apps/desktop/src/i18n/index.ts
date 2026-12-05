@@ -2,6 +2,7 @@ export type Locale = 'zh' | 'en' | 'ja';
 
 const messages: Record<Locale, Record<string, string>> = {
   zh: {
+    'sidebar.dropFailed': '无法读取拖入的目录。',
     'edit.flip': '水平翻转',
     'edit.rotate': '逆时针旋转 90°',
     'edit.portrait': '竖屏',
@@ -86,6 +87,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   en: {
+    'sidebar.dropFailed': 'Could not open the dropped folder.',
     'edit.flip': 'Flip horizontally',
     'edit.rotate': 'Rotate 90° counterclockwise',
     'edit.portrait': 'Portrait',
@@ -170,6 +172,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   ja: {
+    'sidebar.dropFailed': 'ドロップしたフォルダーを開けませんでした。',
     'edit.flip': '左右反転',
     'edit.rotate': '左に90°回転',
     'edit.portrait': '縦向き',
