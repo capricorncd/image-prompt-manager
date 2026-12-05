@@ -5,7 +5,7 @@ export type DirChangedPayload = { event: 'add' | 'unlink' | 'change'; fullPath: 
 
 /**
  * 仅在此处向渲染进程暴露允许调用的 IPC 方法，禁止暴露整个 ipcRenderer。
- * 对应 .cursorrules：nodeIntegration=false, contextIsolation=true，通过 preload 桥接。
+ * 渲染进程通过 preload 桥接调用这些 API。
  */
 const electronAPI = {
   readEditableImage: (file: string): Promise<import('./types/image-edit.js').EditableImage> =>

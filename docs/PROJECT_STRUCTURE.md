@@ -5,7 +5,6 @@
 ```
 image-prompt-manager/
 ├── package.json                    # 工作区根：workspaces = ["apps/*", "modules/*"]
-├── .cursorrules
 ├── README.md
 ├── docs/
 │   └── PROJECT_STRUCTURE.md        # 本文件
@@ -27,7 +26,7 @@ image-prompt-manager/
 │       │   ├── main.tsx            # React 入口
 │       │   ├── App.tsx
 │       │   ├── components/         # UI 组件
-│       │   │   ├── ui/             # Shadcn 等基础组件
+│       │   │   ├── ui/             # 基础界面组件
 │       │   │   ├── DirectoryTree.tsx
 │       │   │   ├── ImageGrid.tsx
 │       │   │   └── MetadataPanel.tsx
@@ -73,9 +72,9 @@ image-prompt-manager/
 | | `react` | 渲染进程 UI。 |
 | | `react-dom` | 渲染进程挂载。 |
 | | `zustand` | 前端状态管理。 |
-| | `clsx` | 条件 class 拼接（Shadcn 等）。 |
-| | `tailwind-merge` | Tailwind 类名合并（Shadcn）。 |
-| | `class-variance-authority` | 组件变体样式（Shadcn）。 |
+| | `clsx` | 按条件拼接类名。 |
+| | `tailwind-merge` | 合并 Tailwind 类名。 |
+| | `class-variance-authority` | 定义组件变体样式。 |
 | | `lucide-react` | 图标。 |
 | | `react-window` | 图片网格虚拟列表，支持 1000+ 图片。 |
 | **开发依赖 (devDependencies)** | | |
