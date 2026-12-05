@@ -1,74 +1,20 @@
-# 应用 Logo / 图标说明
+# 应用图标
 
-打包时 electron-builder 会从 **构建资源目录** 读取图标，未提供则使用 Electron 默认图标。
+当前图标使用深青绿色底、鼠尾草绿对话气泡和杏橙色圆日。窗口、打包程序和 README 使用不同尺寸的资源。
 
-## 存放位置
+| 仓库路径 | 用途 |
+| --- | --- |
+| `apps/desktop/build/icon.png` | 1024 × 1024 像素的应用图标，随程序打包 |
+| `apps/desktop/build/icon.ico` | Windows 窗口和打包图标，包含 16 至 256 像素的多个尺寸 |
+| `apps/desktop/favicon.ico` | `index.html` 引用的页面图标，当前与 Windows ICO 内容一致 |
+| `apps/desktop/build/icon64.ico` | 单尺寸的 64 × 64 像素图标 |
+| `apps/desktop/build/icon.psd` | 仓库保留的分层设计文件。打包时使用导出的 PNG 和 ICO |
+| `docs/logo.png`、`docs/logo-676x676.png` | 文档用 PNG，尺寸分别为 320 × 320 和 676 × 676 像素 |
 
-图标文件放在桌面应用的 **`build`** 目录下（与 `package.json` 同级）：
+## 更换图标
 
-```
-apps/desktop/
-├── build/                    # 构建资源目录（electron-builder 默认）
-│   ├── icon.png             # 通用：至少 256×256，可选 512×512
-│   ├── icon.ico             # Windows 专用（可选，无则用 icon.png）不得小于256x256
-│   ├── icon.icns            # macOS 专用（可选，无则用 icon.png）
-│   └── icon.icon            # macOS 新格式（可选，需 Xcode 26+ / macOS 15+）
-├── package.json
-└── ...
-```
+1. 更新 `apps/desktop/build/icon.png` 和多尺寸 `icon.ico`，并同步更新页面图标、64 像素 ICO 及文档用 PNG。
+2. 在仓库根目录运行 `npm run package`。
+3. 在 Windows 上检查 `release/` 中的可执行文件及启动后的窗口图标。README 显示的是 `docs/logo.png`。
 
-即：**`apps/desktop/build/`**。
-
-## 格式与尺寸
-
-| 平台 | 文件名 | 格式 | 建议尺寸 | 说明 |
-|------|--------|------|----------|------|
-| **Windows** | `icon.ico` 或 `icon.png` | ICO / PNG | **≥ 256×256**（建议 256×256 或 512×512） | 二选一即可，无则用默认图标 |
-| **macOS** | `icon.png` 或 `icon.icns` 或 `icon.icon` | PNG / ICNS / Apple Icon | **≥ 512×512** | `.icon` 需 Xcode 26+；无则用默认图标 |
-| **Linux** | 自动从 macOS/Windows 图标生成 | — | — | 或自行在 `build/icons/` 下放 `16x16.png`、`32x32.png`、`256x256.png` 等 |
-
-## 最小可用方案
-
-只做跨平台打包时，**只需一张图**：
-
-- **路径**：`apps/desktop/build/icon.png`
-- **格式**：PNG，透明底或纯色底均可
-- **尺寸**：**至少 256×256**，推荐 **512×512**（macOS 与高 DPI 更清晰）
-
-electron-builder 会用 `icon.png` 生成 Windows 与 Linux 所需图标；macOS 若只有 PNG 也会用该文件。
-
-## 可选：各平台单独图标
-
-- **Windows**：在 `build/` 下增加 `icon.ico`（多尺寸 ICO，如 16/32/48/256），打包时会优先于 `icon.png`。**若任务栏或 exe 仍显示默认图标**，请将 `icon.png` 转为 `icon.ico` 放入 `build/`，并在 `package.json` 的 `build.extraResources` 中增加 `{ "from": "build/icon.ico", "to": "build/icon.ico" }`，将 `build.win.icon` 改为 `"build/icon.ico"`。
-- **macOS**：在 `build/` 下增加 `icon.icns`（或 `.icon`），打包时会优先于 `icon.png`。
-- **Linux**：在 `build/icons/` 下放 `16x16.png`、`32x32.png`、`48x48.png`、`128x128.png`、`256x256.png`（文件名含尺寸即可）。
-
-## 制作建议
-
-1. 先做一张 **512×512** 的 PNG 作为主图（方形，无圆角）。
-2. 放到 `apps/desktop/build/icon.png`。
-3. 需要更好效果时，再用工具生成：
-   - **ICO**： [AppIcon Generator](http://www.tweaknow.com/appicongenerator.php)、[MakeAppIcon](https://makeappicon.com/) 等。
-   - **ICNS**：macOS 用 Icon Composer 或在线转 icns 工具。
-
-## 配置（可选）
-
-若把图标放到其他目录，可在 `apps/desktop/package.json` 中指定：
-
-```json
-{
-  "build": {
-    "directories": {
-      "buildResources": "build"
-    },
-    "win": {
-      "icon": "build/icon.ico"
-    },
-    "mac": {
-      "icon": "build/icon.icns"
-    }
-  }
-}
-```
-
-默认 `buildResources` 即为 `build`，一般无需修改。
+`apps/desktop/package.json` 将 `build/` 配置为 electron-builder 的构建资源目录，并通过 `extraResources` 将 ICO 和 PNG 一起复制到应用的 `resources/build/`。窗口在 Windows 上优先读取 ICO，在其他平台优先读取 PNG。详见[窗口加载代码](../apps/desktop/electron/main.ts)。

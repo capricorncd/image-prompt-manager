@@ -1,103 +1,54 @@
 # Image Prompt Manager
 
-基于 Electron 的桌面应用，用于编辑AI生成图片的元数据（主要为了给图片添加提示词）。
-
-查看 AI 生成图片的元数据（如 Stable Diffusion 的 prompt、负向提示词、种子、模型等）。
+浏览本地图片，查看和修改 Stable Diffusion 生成参数、提示词及 ComfyUI-Capricorncd-Timeline 素材信息。大图窗口支持裁剪、翻转、旋转和恢复原图。
 
 ![Image Prompt Manager](docs/logo.png)
 
-![Image Prompt Manager](docs/screenshot.png)
+![文件夹列表、图片缩略图和 ComfyUI Timeline 元数据面板](docs/screenshot.png)
 
-## 技术栈
+## 打开文件夹和浏览图片
 
-| 层级     | 技术 |
-|----------|------|
-| 桌面壳   | Electron |
-| 构建     | Vite、TypeScript |
-| 前端     | React 19、TailwindCSS、Zustand |
-| 元数据   | exiftool-vendored（PNG Parameters / EXIF UserComment） |
-| 文件/目录 | Node.js fs、chokidar |
+- 点击左侧「文件夹」标题右侧的文件夹加号，或从资源管理器把一个或多个文件夹拖到目录列表。拖入多个目录时会选中第一个。
+- 点击目录可浏览其直接包含的图片。目录行的竖三点菜单可以在系统中打开文件夹，也可以将它从列表移除。移除后，磁盘上的文件夹及内容仍然保留。
+- 单击缩略图可查看元数据。右键菜单中的「查看大图」与缩略图左上角的按钮打开同一个窗口。「打开所在目录」可在 Windows 资源管理器中定位并选中图片。
 
-## 环境要求
+## 编辑元数据
 
-- **Node.js** >= 24.0.0
-- **npm** 7+（支持 workspaces）
+在右侧「图片信息」面板修改提示词、UserComment、种子、采样器等字段。「原始信息」可查看读取到的标签 JSON。
 
-## 安装与运行
+展开「ComfyUI Timeline」可编辑原始生成提示词、画面描述、一致性约束、素材名称及素材类型。一致性约束每行输入一条。支持 PNG、JPEG、WebP、TIFF 和 GIF，具体存储字段见[项目结构说明](docs/PROJECT_STRUCTURE.md#timeline-元数据)。
 
-```bash
-# 克隆仓库
+「保存」将修改写回图片。单张图片同时改名时，程序先写入新文件，再将旧文件移至回收站。「另存为」可以保留原文件并输出一份副本。
+
+要处理多张图片，点击「批量选中」并选择缩略图，再使用「保存」或「另存为」。批量输出按图片列表顺序附加 `[_001]`、`[_002]` 等序号。启用「批量命名」并填写前缀可统一文件名，例如 `场景[_001].png`。
+
+## 裁剪和恢复原图
+
+在「查看大图」窗口中拖动裁剪框定位，拖动四角调整范围。底部可水平翻转、逆时针旋转 90°，或切换竖屏与横屏。默认是竖屏，提供自由形式、1:1、16:9、5:4、7:5、4:3、5:3 和 3:2。切换到横屏后，按钮上的 16:9 会显示为 9:16，裁剪框也会横置。
+
+点击「完成」会将编辑结果写回当前图片。静态 PNG、JPEG 和静态 WebP 支持这类编辑。下次打开同一图片时，可以从原始像素重新调整裁剪框，或点击「恢复原图」还原首次编辑前的完整文件，包括当时的元数据。
+
+首次保存图像编辑时，程序会在图片同级的 `.image-prompt-manager/` 目录记录原图和编辑参数。**需要保留恢复能力时，请保持图片文件名，并将这个目录随图片一起移动或备份。**
+
+## 开发与打包
+
+使用 Node.js 24 或更高版本，在仓库根目录安装依赖并启动桌面应用。
+
+```sh
 git clone https://github.com/capricorncd/image-prompt-manager.git
 cd image-prompt-manager
-
-# 安装依赖（根目录会安装 workspace 下所有包）
 npm install
-
-# 开发模式（带 DevTools）
 npm run dev
-
-# 打包生产版本
-npm run build
 ```
 
-开发模式下会默认打开渲染进程的开发者工具控制台，便于调试。
+在仓库根目录运行以下命令打包。Windows 会在 `release/` 生成安装版和便携版。
 
-## 项目结构
-
-```
-image-prompt-manager/
-├── package.json              # 根 workspace 与脚本
-├── README.md
-├── docs/
-│   └── PROJECT_STRUCTURE.md  # 详细目录与依赖说明
-│
-└── apps/
-    └── desktop/              # Electron 桌面应用
-        ├── package.json
-        ├── vite.config.ts
-        ├── electron/         # 主进程
-        │   ├── main.ts       # 窗口、协议、IPC 注册
-        │   ├── preload.ts    # 安全 API 暴露
-        │   ├── ipc-handlers.ts
-        │   ├── services/     # 元数据、文件、路径校验
-        │   └── types/
-        └── src/              # 渲染进程（React）
-            ├── main.tsx
-            ├── App.tsx
-            ├── components/   # Layout、DirectorySidebar、ImageGrid、MetadataPanel
-            ├── stores/       # Zustand 状态
-            ├── types/
-            └── lib/
+```sh
+npm run package
 ```
 
-## 使用说明
-
-1. **打开文件夹**：点击左侧「打开文件夹」，选择存放图片的目录（可多次添加不同目录）。
-2. **浏览图片**：中间网格显示当前目录下的图片，点击某张图片在右侧加载其元数据。
-3. **编辑元数据**：在右侧修改正向/负向提示词及各参数，可点击「原始信息」查看或编辑完整 JSON/参数字符串。
-4. **保存**：
-   - **覆盖保存**：直接写回当前文件（若修改了文件名则先另存为新文件再删原文件）。
-   - **另存为**：选择新路径保存，可改文件名，原文件不变。
-5. **无原始信息的图片**：若图片没有 SD/JSON 元数据，仍可编辑「正向提示词」并保存；有 SD 格式则按 SD 写回，否则仅写入正向提示词或合并进原有 JSON。
-
-## 安全说明
-
-- 主进程使用 `nodeIntegration: false`、`contextIsolation: true`，通过 preload 仅暴露约定的 API。
-- 文件与目录访问限制在「已打开的目录」内，由主进程校验路径后再读写。
-
-## 开发说明
-
-- 主进程与预加载脚本由 Vite 构建到 `dist-electron/`，渲染进程由 Vite 打包。
-- 元数据读写与 SD 参数解析见 `apps/desktop/electron/services/metadata-service.ts`、`sd-params.ts`。
-- 详细依赖与目录说明见 `docs/PROJECT_STRUCTURE.md`。
-
-### Windows 下构建若报「无法创建符号链接」
-
-electron-builder 在解压 winCodeSign 缓存时会创建符号链接，Windows 默认无权限会报错。可选做法：
-
-1. **用管理员权限运行**：在「以管理员身份运行」的终端中执行 `npm run build`。
-2. **预填缓存（无需管理员）**：从 [winCodeSign-2.6.0 的 Source code (zip)](https://github.com/electron-userland/electron-builder-binaries/archive/refs/tags/winCodeSign-2.6.0.zip) 下载并解压，将解压后的 `electron-builder-binaries-winCodeSign-2.6.0/winCodeSign` 目录内容放到  
-   `%LOCALAPPDATA%\electron-builder\Cache\winCodeSign\` 下（若已有带数字的子目录如 `696511211`，可先删掉该子目录再放解压出的内容，或新建同名子目录后放入）。之后再次执行 `npm run build` 会跳过下载与 7z 解压。
+- [项目结构、元数据格式与构建流程](docs/PROJECT_STRUCTURE.md)
+- [应用图标与打包资源](docs/APP_ICON.md)
 
 ## License
 

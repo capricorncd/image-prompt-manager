@@ -1,112 +1,48 @@
-# 项目目录结构与依赖规划
+# 项目结构
 
-## 一、目录结构（npm workspace）
+仓库使用 npm workspaces。根目录的 `package.json` 通过 `apps/*` 声明工作区，桌面应用位于 `apps/desktop/`。
 
-```
-image-prompt-manager/
-├── package.json                    # 工作区根：workspaces = ["apps/*", "modules/*"]
-├── README.md
-├── docs/
-│   └── PROJECT_STRUCTURE.md        # 本文件
-│
-├── apps/
-│   └── desktop/                    # Electron 桌面应用
-│       ├── package.json
-│       ├── index.html              # Vite 入口 HTML
-│       ├── vite.config.ts
-│       ├── tsconfig.json
-│       ├── tailwind.config.js
-│       ├── postcss.config.js
-│       │
-│       ├── electron/               # 主进程与预加载（不经过 Vite 打包主进程时可用 electron-builder 配置）
-│       │   ├── main.ts             # Electron 主进程
-│       │   └── preload.ts          # 预加载脚本（安全 IPC 桥）
-│       │
-│       ├── src/                    # 渲染进程：Vite + React
-│       │   ├── main.tsx            # React 入口
-│       │   ├── App.tsx
-│       │   ├── components/         # UI 组件
-│       │   │   ├── ui/             # 基础界面组件
-│       │   │   ├── DirectoryTree.tsx
-│       │   │   ├── ImageGrid.tsx
-│       │   │   └── MetadataPanel.tsx
-│       │   ├── stores/             # Zustand 状态
-│       │   ├── services/           # 通过 preload 调用的 API 封装
-│       │   ├── types/              # 前端类型（与 IPC 一致）
-│       │   └── lib/
-│       └── resources/              # 图标等静态资源（可选）
-│
-└── modules/
-    └── utils/                      # 共享工具与类型
-        ├── package.json
-        └── src/
-            ├── index.ts
-            └── sd-params.ts        # SD 参数解析/序列化（可选放主进程）
-```
+## 源码入口
 
-说明：
+以下路径均相对于 `apps/desktop/`。
 
-- **根目录**：仅做 workspace 聚合与顶层脚本（如 `npm run dev` 在 `apps/desktop` 启动）。
-- **apps/desktop**：Electron 主进程（`electron/main.ts`）、预加载（`electron/preload.ts`）、渲染进程（Vite + React 在 `src/`）。
-- **modules/utils**：共享类型、常量或 SD 参数字符串解析等，供 desktop 主进程或渲染进程复用。
+| 路径 | 职责 |
+| --- | --- |
+| `electron/main.ts` | 创建窗口、加载预加载脚本，注册用于显示本地图片的协议 |
+| `electron/preload.ts`、`src/vite-env.d.ts` | 向渲染进程暴露 `window.electronAPI` 并声明前端调用类型 |
+| `electron/ipc-handlers.ts`、`electron/shared-state.ts` | 处理目录选择、文件菜单、保存请求，记录已打开的目录 |
+| `electron/services/file-service.ts`、`electron/services/reveal-file.ts` | 枚举和监听目录中的图片，在资源管理器中定位文件 |
+| `electron/services/metadata-service.ts`、`electron/services/sd-params.ts` | 读取图片标签，解析或序列化生成参数，保存元数据 |
+| `electron/services/timeline-metadata.ts`、`electron/services/png-text.ts` | 映射 Timeline 字段，读写 PNG 文本块 |
+| `electron/services/image-edit.ts`、`electron/types/image-edit.ts` | 校验图片版本，保存编辑参数、编辑结果及可恢复的原始文件 |
+| `src/components/DirectorySidebar.tsx`、`src/components/ImageGrid.tsx` | 文件夹列表、拖放、缩略图和批量选中 |
+| `src/components/MetadataPanel.tsx` | 单张及批量元数据编辑、命名和另存 |
+| `src/components/LargeImageModal.tsx`、`src/lib/image-crop.ts` | 大图浏览、裁剪框交互、坐标计算与图像变换 |
+| `src/stores/app-store.ts`、`src/i18n/index.ts` | 用 Zustand 管理界面状态，保存目录列表和当前目录，提供中、英、日三种界面文案 |
 
----
+渲染进程使用上下文隔离，通过预加载脚本调用主进程的 IPC 接口。图片读取、目录监听和磁盘写入在主进程执行。
 
-## 二、依赖列表
+## Timeline 元数据
 
-### 2.1 根目录 `package.json`
+元数据面板使用五个可编辑字段。
 
-- **workspaces**：`["apps/*", "modules/*"]`（已有）。
-- **scripts**：委托到 desktop 的 dev/build，例如：
-  - `"dev": "npm run dev -w @image-prompt-manager/desktop"`
-  - `"build": "npm run build -w @image-prompt-manager/desktop"`
-- **依赖**：根目录可不放业务依赖，仅 scripts 与 engines。
+| 界面字段 | `ImageAssetMetadata` 属性 |
+| --- | --- |
+| 原始生成提示词 | `generation_prompt` |
+| 画面描述 | `setting_description` |
+| 一致性约束 | `consistency_constraints`（字符串数组） |
+| 素材名称 | `asset_name` |
+| 素材类型 | `asset_type` |
 
-### 2.2 `apps/desktop/package.json`
+PNG 从 `tEXt`、`iTXt` 和 `zTXt` 文本块读取信息。保存 Timeline 编辑时会合并已有记录，修改提示词或描述时分别同步更新 `GenerationPrompt` 或 `Description`。未涉及的文本块和图像数据保留。
 
-| 类型 | 包名 | 用途 |
-|------|------|------|
-| **生产依赖 (dependencies)** | | |
-| | `exiftool-vendored` | 读写图片元数据（推荐）。支持 PNG/EXIF 等，可读 EXIF UserComment 等；优先用 PNG tEXt 时需配合底层或 ExifTool 的 PNG 支持。 |
-| | `chokidar` | 目录与文件变更监听，用于左侧目录树与图片列表的实时刷新。 |
-| | `react` | 渲染进程 UI。 |
-| | `react-dom` | 渲染进程挂载。 |
-| | `zustand` | 前端状态管理。 |
-| | `clsx` | 按条件拼接类名。 |
-| | `tailwind-merge` | 合并 Tailwind 类名。 |
-| | `class-variance-authority` | 定义组件变体样式。 |
-| | `lucide-react` | 图标。 |
-| | `react-window` | 图片网格虚拟列表，支持 1000+ 图片。 |
-| **开发依赖 (devDependencies)** | | |
-| | `electron` | Electron 运行时。 |
-| | `electron-builder` | 打包。 |
-| | `vite` | 构建与 HMR。 |
-| | `@vitejs/plugin-react` | React + JSX 支持。 |
-| | `vite-plugin-electron` | 将 Electron 主进程/预加载与 Vite 串联。 |
-| | `typescript` | TS 编译。 |
-| | `@types/react`、`@types/react-dom`、`@types/node` | 类型定义。 |
-| | `tailwindcss`、`postcss`、`autoprefixer` | Tailwind 样式。 |
-| | `@tailwindcss/typography` | 可选，右侧面板排版。 |
+JPEG、WebP 和 TIFF 使用 `XMP-dc:Description`，GIF 使用 `File:Comment`。如果目标字段已有普通文字说明，程序会保留原文。批量写入 Timeline 字段遇到这种文件时，会将该文件计入失败数。标准 SD 参数和 EXIF 标签由独立的元数据保存逻辑处理。
 
-**PNG 元数据方案说明：**
+## 构建与输出
 
-- **首选：`exiftool-vendored`**  
-  - 跨平台、功能全面，适合同时处理 EXIF（如 UserComment）与多种格式；对 PNG 的 tEXt 支持依赖 ExifTool 自身能力，需在实现时验证 “parameters” 的读写。
-- **备选（仅需 tEXt 时）：**  
-  - `png-chunks-extract` + `png-chunks-encode` + `png-chunk-text`：仅操作 PNG tEXt 块，轻量，与 SD WebUI 的 “parameters” 完全匹配；若后续不做 EXIF 或其它格式，可只采用此方案。
+从仓库根目录执行 `npm run dev` 启动开发环境。执行 `npm run package` 时，根脚本调用桌面工作区的 `build` 脚本。
 
-若希望**先实现 “parameters” 且尽量少依赖**，可仅用 `png-chunks-extract` + `png-chunks-encode` + `png-chunk-text`；若希望**统一处理 EXIF + PNG 且长期扩展**，采用 `exiftool-vendored` 更稳妥。本规划以 **exiftool-vendored** 为主，在实现时若发现 PNG tEXt 支持不足再引入上述三包作为补充。
-
-### 2.3 `modules/utils/package.json`
-
-- 当前可为空依赖或仅 `typescript`（dev）。若将 SD 参数字符串解析（如 “Steps: 20, Sampler: …” 的拆分）放到 utils，可只保留类型与纯 TS 工具函数，无需额外运行时依赖。
-
----
-
-## 三、下一步（第二步及之后）
-
-- **第二步**：在 `apps/desktop` 中创建 `electron/main.ts`、`electron/preload.ts`，关闭 `nodeIntegration`、开启 `contextIsolation`，通过 preload 暴露有限 IPC API。
-- **第三步**：在主进程实现 `readImageMetadata(path)`，优先解析 PNG tEXt 键 `parameters`，并解析 SD 参数字段（prompt、Negative prompt、Steps、Seed 等）。
-- **第四步**：实现左侧目录树、中间虚拟化图片网格、右侧元数据编辑面板，并与 IPC 对接。
-
-以上为第一步：项目目录结构与依赖规划。若确认采用 `exiftool-vendored` 或改为仅用 `png-chunk-*` 方案，可据此修改 `apps/desktop/package.json` 并执行 `npm install`。
+1. TypeScript 按 `apps/desktop/tsconfig.json` 检查类型。
+2. Vite 将 React 界面输出到 `apps/desktop/dist/`，将 Electron 主进程和预加载脚本输出到 `apps/desktop/dist-electron/`。
+3. 窗口使用 CommonJS 预加载脚本 `preload.cjs`。打包前会运行 `node --check dist-electron/preload.cjs` 检查构建产物的语法。
+4. electron-builder 根据桌面工作区的 `package.json` 打包，输出到仓库根目录的 `release/`。Windows 配置了 NSIS 安装包和便携版，macOS 配置了 DMG 和 ZIP。
