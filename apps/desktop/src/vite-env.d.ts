@@ -6,6 +6,7 @@ import type { SDImageMetadata, PNGMetadata } from './types/metadata';
 declare global {
   interface Window {
     electronAPI: {
+      renameImages(files: string[], prefix: string): Promise<{ originalPath: string; newPath: string }[]>;
       readEditableImage(file: string): Promise<import('../electron/types/image-edit').EditableImage>;
       saveEditedImage(file: string, revision: string, recipe: import('../electron/types/image-edit').ImageRecipe, bytes: Uint8Array): Promise<string>;
       restoreEditedImage(file: string, revision: string): Promise<string>;

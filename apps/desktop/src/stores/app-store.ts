@@ -67,7 +67,7 @@ interface AppState {
   setError: (msg: string | null) => void;
   resetOnDirChange: () => void;
   /** 另存为后替换列表中的路径并保持选中，用于保持滚动与选中状态 */
-  replaceImagePath: (originalPath: string, newPath: string) => void;
+  replaceImagePaths: (changes: { originalPath: string; newPath: string }[]) => void;
   /** 从列表中移除一张图片（如删除文件后） */
   removeImagePath: (path: string) => void;
   /** 启动时恢复目录列表（仅用于从持久化恢复） */
@@ -211,22 +211,21 @@ export const useAppStore = create<AppState>((set) => ({
       editedMetadata: null,
     }),
 
-  replaceImagePath: (originalPath, newPath) =>
+  replaceImagePaths: (changes) =>
     set((s) => {
       const norm = (p: string) => p.replace(/\\/g, '/');
-      const target = norm(originalPath);
-      const idx = s.imagePaths.findIndex((p) => norm(p) === target);
-      if (idx < 0) return s;
-      const nextPaths = [...s.imagePaths];
-      nextPaths[idx] = newPath;
-      const selectedMatch = s.selectedPath ? norm(s.selectedPath) === target : false;
-      const nextBatchSelectedPaths = s.batchSelectedPaths.map((p) =>
-        norm(p) === target ? newPath : p
-      );
+      const names = new Map(changes.map(({ originalPath, newPath }) => [norm(originalPath), newPath]));
+      const renamed = (p: string) => names.get(norm(p)) ?? p;
+      const imageRevisions = { ...s.imageRevisions };
+      for (const { originalPath } of changes) delete imageRevisions[originalPath];
+      for (const { originalPath, newPath } of changes) {
+        if (s.imageRevisions[originalPath]) imageRevisions[newPath] = s.imageRevisions[originalPath];
+      }
       return {
-        imagePaths: nextPaths,
-        selectedPath: selectedMatch ? newPath : s.selectedPath,
-        batchSelectedPaths: nextBatchSelectedPaths,
+        imagePaths: s.imagePaths.map(renamed),
+        selectedPath: s.selectedPath ? renamed(s.selectedPath) : null,
+        batchSelectedPaths: s.batchSelectedPaths.map(renamed),
+        imageRevisions,
       };
     }),
 

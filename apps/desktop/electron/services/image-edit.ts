@@ -33,7 +33,7 @@ async function readOptional<T>(filename: string): Promise<T | null> {
   }
 }
 
-function historyDir(file: string) {
+export function historyDir(file: string) {
   const name = path.basename(file);
   return path.join(
     path.dirname(file),

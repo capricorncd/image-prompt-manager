@@ -1,3 +1,4 @@
+import { renameImages } from './services/batch-rename.js';
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
 import { readEditableImage, saveEditedImage, restoreEditedImage } from './services/image-edit.js';
@@ -34,6 +35,9 @@ function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string
 }
 
 export function registerIpcHandlers(): void {
+  ipcMain.handle('fs:renameImages', (_, files: string[], prefix: string) =>
+    renameImages(files, prefix, getOpenedRoots()));
+
   async function editablePath(file: string) {
     if (typeof file !== 'string') throw new Error('Invalid image path');
     const resolved = await fs.promises.realpath(file);

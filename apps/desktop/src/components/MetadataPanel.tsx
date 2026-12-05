@@ -1,5 +1,6 @@
+import { numberedImageStem } from '../../shared/image-name';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Save, Copy, X, ImageIcon, CheckSquare, Square } from 'lucide-react';
+import { Save, Copy, X, ImageIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import type { SDImageMetadata, TimelineFields } from '../types/metadata';
 import { cn } from '../lib/cn';
@@ -53,12 +54,6 @@ function getExt(filePath: string): string {
   return dot > 0 ? base.slice(dot) : '.png';
 }
 
-function buildBatchNameNoExt(sourcePath: string, index: number, renameEnabled: boolean, prefix: string): string {
-  const rawBase = renameEnabled ? prefix.trim() || getBasenameWithoutExt(sourcePath) : getBasenameWithoutExt(sourcePath);
-  const suffix = `[_${String(index + 1).padStart(3, '0')}]`;
-  return `${rawBase}${suffix}`;
-}
-
 function buildPathInDirectory(dirPath: string, fileName: string): string {
   const sep = dirPath.includes('\\') ? '\\' : '/';
   const cleanDir = dirPath.replace(/[\\/]+$/, '');
@@ -74,7 +69,7 @@ export function MetadataPanel() {
   const rawMetadata = useAppStore((s) => s.rawMetadata);
   const setEditedMetadata = useAppStore((s) => s.setEditedMetadata);
   const setError = useAppStore((s) => s.setError);
-  const replaceImagePath = useAppStore((s) => s.replaceImagePath);
+  const replaceImagePaths = useAppStore((s) => s.replaceImagePaths);
   const selectImage = useAppStore((s) => s.selectImage);
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
   useAppStore((s) => s.locale);
@@ -86,6 +81,7 @@ export function MetadataPanel() {
   const [showRawModal, setShowRawModal] = useState(false);
   const [showLargeImageModal, setShowLargeImageModal] = useState(false);
 
+  const renaming = batchMode && batchRenameEnabled;
   const meta = editedMetadata ?? emptyMeta();
   const orderedBatchSelectedPaths = useMemo(() => {
     if (batchSelectedPaths.length === 0) return [];
@@ -119,6 +115,7 @@ export function MetadataPanel() {
   }, [toast]);
 
   const handleSaveAs = useCallback(async () => {
+    if (renaming || saving) return;
     const metadataToWrite = editedMetadata ?? emptyMeta();
     if (batchMode) {
       if (orderedBatchSelectedPaths.length === 0) {
@@ -142,7 +139,7 @@ export function MetadataPanel() {
         let failedCount = 0;
         for (let i = 0; i < orderedBatchSelectedPaths.length; i += 1) {
           const sourcePath = orderedBatchSelectedPaths[i]!;
-          const nameNoExt = buildBatchNameNoExt(sourcePath, i, batchRenameEnabled, batchFilenamePrefix);
+          const nameNoExt = numberedImageStem(getBasenameWithoutExt(sourcePath), i);
           const targetPath = buildPathInDirectory(targetDir, `${nameNoExt}${getExt(sourcePath)}`);
           const result = await api.saveImageWithMetadata(sourcePath, targetPath, metadataToWrite);
           if (result.ok) {
@@ -209,11 +206,12 @@ export function MetadataPanel() {
     setError,
     batchMode,
     orderedBatchSelectedPaths,
-    batchRenameEnabled,
-    batchFilenamePrefix,
+    renaming,
+    saving,
   ]);
 
   const handleOverwrite = useCallback(async () => {
+    if (renaming || saving) return;
     const metadataToWrite = editedMetadata ?? emptyMeta();
     if (batchMode) {
       if (orderedBatchSelectedPaths.length === 0) {
@@ -228,48 +226,12 @@ export function MetadataPanel() {
       try {
         for (let i = 0; i < orderedBatchSelectedPaths.length; i += 1) {
           const sourcePath = orderedBatchSelectedPaths[i]!;
-          let targetPath = sourcePath;
-          if (batchRenameEnabled) {
-            const targetNameNoExt = buildBatchNameNoExt(
-              sourcePath,
-              i,
-              batchRenameEnabled,
-              batchFilenamePrefix
-            );
-            targetPath = await window.electronAPI.buildSavePath(sourcePath, targetNameNoExt);
-            if (!targetPath) {
-              failedCount += 1;
-              continue;
-            }
-          }
-
-          const samePath = normalizePath(targetPath) === normalizePath(sourcePath);
-          if (samePath) {
-            const result = await window.electronAPI.writeImageMetadata(sourcePath, metadataToWrite);
-            if (result.ok) {
-              successCount += 1;
-              updatedPaths.push(sourcePath);
-            } else {
-              failedCount += 1;
-            }
-            continue;
-          }
-
-          const saveResult = await window.electronAPI.saveImageWithMetadata(
-            sourcePath,
-            targetPath,
-            metadataToWrite
-          );
-          if (!saveResult.ok) {
+          const result = await window.electronAPI.writeImageMetadata(sourcePath, metadataToWrite);
+          if (result.ok) {
+            successCount += 1;
+            updatedPaths.push(sourcePath);
+          } else {
             failedCount += 1;
-            continue;
-          }
-          replaceImagePath(sourcePath, targetPath);
-          updatedPaths.push(targetPath);
-          successCount += 1;
-          const delResult = await window.electronAPI.deleteFile(sourcePath);
-          if (!delResult.ok) {
-            setError(delResult.error ?? t('meta.originalDeleteFailed'));
           }
         }
 
@@ -326,7 +288,7 @@ export function MetadataPanel() {
             setError(saveResult.error ?? t('meta.saveFailed'));
             setToast(saveResult.error ?? t('meta.saveFailed'));
           } else {
-            replaceImagePath(selectedPath, newPath);
+            replaceImagePaths([{ originalPath: selectedPath, newPath }]);
             setToast(t('meta.saved'));
             const fresh = await window.electronAPI.readImageMetadata(newPath);
             selectImage(newPath, fresh ? fresh.parameters : null);
@@ -361,13 +323,31 @@ export function MetadataPanel() {
     editedMetadata,
     editableFilename,
     setError,
-    replaceImagePath,
+    replaceImagePaths,
     selectImage,
     batchMode,
     orderedBatchSelectedPaths,
-    batchRenameEnabled,
-    batchFilenamePrefix,
+    renaming,
+    saving,
   ]);
+
+  async function executeRename() {
+    const prefix = batchFilenamePrefix.trim();
+    if (!renaming || saving || !prefix || orderedBatchSelectedPaths.length === 0) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const changes = await window.electronAPI.renameImages(orderedBatchSelectedPaths, prefix);
+      replaceImagePaths(changes);
+      setToast(t('meta.renamedCount', { n: changes.length }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setError(message);
+      setToast(message);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (!selectedPath && !batchMode) {
     return (
@@ -480,27 +460,35 @@ export function MetadataPanel() {
           <label className="mb-1 block text-xs font-medium text-zinc-500">{t('meta.filename')}</label>
           {batchMode ? (
             <div className="space-y-2">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  checked={batchRenameEnabled}
-                  onChange={(e) => setBatchRenameEnabled(e.target.checked)}
-                />
-                {batchRenameEnabled ? (
-                  <CheckSquare className="h-4 w-4 text-emerald-400" />
-                ) : (
-                  <Square className="h-4 w-4 text-zinc-500" />
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
+                  <input
+                    type="checkbox"
+                    className="size-3.5 accent-emerald-500"
+                    checked={batchRenameEnabled}
+                    disabled={saving}
+                    onChange={(e) => setBatchRenameEnabled(e.target.checked)}
+                  />
+                  {t('meta.batchNaming')}
+                </label>
+                {renaming && batchFilenamePrefix.trim() && orderedBatchSelectedPaths.length > 0 && (
+                  <button
+                    type="button"
+                    className="rounded bg-emerald-600 px-2 py-1 text-xs text-white hover:bg-emerald-500 disabled:opacity-50"
+                    disabled={saving}
+                    onClick={executeRename}
+                  >
+                    {t('meta.executeRename')}
+                  </button>
                 )}
-                <span>{t('meta.batchNaming')}</span>
-              </label>
+              </div>
               <input
                 type="text"
                 className={cn(input, 'min-w-0 flex-1', !batchRenameEnabled && 'cursor-not-allowed opacity-50')}
                 value={batchFilenamePrefix}
                 onChange={(e) => setBatchFilenamePrefix(e.target.value)}
                 placeholder={t('meta.batchFilenamePrefix')}
-                disabled={!batchRenameEnabled}
+                disabled={!batchRenameEnabled || saving}
               />
             </div>
           ) : (
@@ -533,6 +521,7 @@ export function MetadataPanel() {
                 <label key={key} className={label}>
                   {t('timeline.' + key)}
                   <textarea
+                    readOnly={renaming}
                     className={cn(input, 'mt-1 resize-y')}
                     rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
                     value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
@@ -546,6 +535,7 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.userComment')}</label>
           <textarea
+            readOnly={renaming}
             className={cn(input, 'min-h-[200px] resize-y')}
             value={meta.userComment}
             onChange={(e) => update({ userComment: e.target.value })}
@@ -556,6 +546,7 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.prompt')}</label>
           <textarea
+            readOnly={renaming}
             className={cn(input, 'min-h-[80px] resize-y')}
             value={meta.prompt}
             onChange={(e) => update({ prompt: e.target.value })}
@@ -566,6 +557,7 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.negativePrompt')}</label>
           <textarea
+            readOnly={renaming}
             className={cn(input, 'min-h-[60px] resize-y')}
             value={meta.negativePrompt}
             onChange={(e) => update({ negativePrompt: e.target.value })}
@@ -577,6 +569,7 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.steps')}</label>
             <input
+              readOnly={renaming}
               type="number"
               className={input}
               value={meta.steps ?? ''}
@@ -588,6 +581,7 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.cfg')}</label>
             <input
+              readOnly={renaming}
               type="number"
               step="0.5"
               className={input}
@@ -601,6 +595,7 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.seed')}</label>
             <input
+              readOnly={renaming}
               type="number"
               className={input}
               value={meta.seed ?? ''}
@@ -611,6 +606,7 @@ export function MetadataPanel() {
           <div>
             <label className={label}>{t('meta.sampler')}</label>
             <input
+              readOnly={renaming}
               type="text"
               className={input}
               value={meta.sampler ?? ''}
@@ -622,6 +618,7 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.size')}</label>
           <input
+            readOnly={renaming}
             type="text"
             className={input}
             value={meta.size ?? ''}
@@ -632,6 +629,7 @@ export function MetadataPanel() {
         <div>
           <label className={label}>{t('meta.model')}</label>
           <input
+            readOnly={renaming}
             type="text"
             className={input}
             value={meta.model ?? ''}
@@ -644,7 +642,7 @@ export function MetadataPanel() {
         <button
           type="button"
           onClick={handleOverwrite}
-          disabled={saving}
+          disabled={saving || renaming}
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600/90 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-600 disabled:opacity-50"
         >
           <Save className="h-4 w-4" />
@@ -653,7 +651,7 @@ export function MetadataPanel() {
         <button
           type="button"
           onClick={handleSaveAs}
-          disabled={saving}
+          disabled={saving || renaming}
           className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-700 disabled:opacity-50"
         >
           <Copy className="h-4 w-4" />
