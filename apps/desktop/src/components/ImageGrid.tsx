@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid } from 'react-window';
-import { CheckSquare, Maximize2, RefreshCw, Square, X } from 'lucide-react';
+import { CheckSquare, LayoutGrid, Maximize2, RefreshCw, Square, X } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
+import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
 
 const GAP = 8;
@@ -45,6 +46,7 @@ export function ImageGrid() {
   const [pathToDelete, setPathToDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [largeImageIndex, setLargeImageIndex] = useState<number>(0);
+  const [collageFiles, setCollageFiles] = useState<string[] | null>(null);
   const [showLargeImageModal, setShowLargeImageModal] = useState(false);
 
   const loadPage = useCallback(async () => {
@@ -87,10 +89,11 @@ export function ImageGrid() {
     () => new Set(batchSelectedPaths.map(path => path.replace(/\\/g, '/'))),
     [batchSelectedPaths]
   );
-  const selectedCount = useMemo(
-    () => imagePaths.reduce((n, path) => n + Number(selectedPaths.has(path.replace(/\\/g, '/'))), 0),
+  const orderedSelection = useMemo(
+    () => imagePaths.filter(path => selectedPaths.has(path.replace(/\\/g, '/'))),
     [imagePaths, selectedPaths]
   );
+  const selectedCount = orderedSelection.length;
   const allSelected = imagePaths.length > 0 && selectedCount === imagePaths.length;
 
   useEffect(() => {
@@ -356,6 +359,12 @@ export function ImageGrid() {
               {t('grid.selectAll')}
             </label>
           )}
+          {batchMode && selectedCount > 0 && (
+            <button type="button" onClick={() => setCollageFiles(orderedSelection)}
+              className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-emerald-300 hover:bg-zinc-800">
+              <LayoutGrid size={14} />{t('collage.title')}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleRefresh}
@@ -387,6 +396,9 @@ export function ImageGrid() {
         </Grid>
       </div>
 
+      {collageFiles && (
+        <CollageDialog files={collageFiles} directory={currentDir} onSavedHere={() => void loadPage()} onClose={() => setCollageFiles(null)} />
+      )}
       <LargeImageModal
         open={showLargeImageModal}
         path={largeImageIndex != null ? imagePaths[largeImageIndex] : null}

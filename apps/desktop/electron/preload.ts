@@ -8,6 +8,8 @@ export type DirChangedPayload = { event: 'add' | 'unlink' | 'change'; fullPath: 
  * 渲染进程通过 preload 桥接调用这些 API。
  */
 const electronAPI = {
+  saveCollage: (dir: string, output: string, png: Uint8Array): Promise<{ path: string; savedHere: boolean }> =>
+    ipcRenderer.invoke('image:save-collage', dir, output, png),
   renameImages: (files: string[], prefix: string): Promise<{ originalPath: string; newPath: string }[]> =>
     ipcRenderer.invoke('fs:renameImages', files, prefix),
   readEditableImage: (file: string): Promise<import('./types/image-edit.js').EditableImage> =>

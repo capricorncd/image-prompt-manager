@@ -1,3 +1,4 @@
+import { writeCollage } from './services/collage.js';
 import { renameImages } from './services/batch-rename.js';
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
@@ -35,6 +36,18 @@ function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string
 }
 
 export function registerIpcHandlers(): void {
+  const outputDirectories = new WeakMap<Electron.WebContents, string>();
+  ipcMain.handle('image:save-collage', async (event, dir: string, output: string, png: Uint8Array) => {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir) ||
+        !getOpenedRoots().some(root => path.relative(root, dir) === '')) {
+      throw new Error('Folder is no longer open');
+    }
+    if (typeof output !== 'string' || !path.isAbsolute(output)) throw new Error('Invalid output directory');
+    const savedHere = path.relative(dir, output) === '';
+    const chosen = outputDirectories.get(event.sender);
+    if (!savedHere && (!chosen || path.relative(chosen, output) !== '')) throw new Error('Choose an output directory');
+    return { path: await writeCollage(path.resolve(output), png), savedHere };
+  });
   ipcMain.handle('fs:renameImages', (_, files: string[], prefix: string) =>
     renameImages(files, prefix, getOpenedRoots()));
 
@@ -80,14 +93,16 @@ export function registerIpcHandlers(): void {
   });
 
   /** 仅选择输出目录，不加入已打开目录也不监听变更 */
-  ipcMain.handle('dialog:chooseOutputDirectory', async (): Promise<string | null> => {
+  ipcMain.handle('dialog:chooseOutputDirectory', async (event): Promise<string | null> => {
     const win = getMainWindow() ?? undefined;
     const result = await dialog.showOpenDialog(win as InstanceType<typeof BrowserWindow>, {
       properties: ['openDirectory', 'createDirectory'],
       title: '选择导出目录',
     });
     if (result.canceled || result.filePaths.length === 0) return null;
-    return path.resolve(result.filePaths[0]!);
+    const output = path.resolve(result.filePaths[0]!);
+    outputDirectories.set(event.sender, output);
+    return output;
   });
 
   /** 拖入路径（文件或文件夹）：若是文件则取其所在目录，加入已打开列表并开启监听，返回解析后的目录路径或 null */
