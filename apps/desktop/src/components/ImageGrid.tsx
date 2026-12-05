@@ -106,7 +106,10 @@ export function ImageGrid() {
       setRawMetadata({});
       return;
     }
-    const isCurrent = () => request === metadataRequest.current && useAppStore.getState().currentDir === currentDir;
+    const isCurrent = () => {
+      const state = useAppStore.getState();
+      return request === metadataRequest.current && state.currentDir === currentDir && state.batchMode === batchMode;
+    };
     try {
       const meta = await window.electronAPI.readImageMetadata(path);
       const state = useAppStore.getState();
@@ -117,7 +120,7 @@ export function ImageGrid() {
     } catch (error) {
       if (isCurrent()) useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
     }
-  }, [currentDir, selectImage, setRawMetadata]);
+  }, [batchMode, currentDir, selectImage, setRawMetadata]);
 
   const handleSelect = useCallback((path: string) => {
     if (batchMode) {

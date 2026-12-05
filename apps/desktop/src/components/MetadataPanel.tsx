@@ -65,6 +65,7 @@ export function MetadataPanel() {
   const imagePaths = useAppStore((s) => s.imagePaths);
   const selectedPath = useAppStore((s) => s.selectedPath);
   const batchMode = useAppStore((s) => s.batchMode);
+  const setBatchMode = useAppStore((s) => s.setBatchMode);
   const batchSelectedPaths = useAppStore((s) => s.batchSelectedPaths);
   const editedMetadata = useAppStore((s) => s.editedMetadata);
   const rawMetadata = useAppStore((s) => s.rawMetadata);
@@ -324,6 +325,7 @@ export function MetadataPanel() {
     setError(null);
     const changes = await window.electronAPI.renameImages(orderedBatchSelectedPaths, prefix);
     replaceImagePaths(changes);
+    setBatchMode(false);
     setToast(t('meta.renamedCount', { n: changes.length }));
   }
 
