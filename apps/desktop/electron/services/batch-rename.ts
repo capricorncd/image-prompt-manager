@@ -22,19 +22,31 @@ async function statIfPresent(file: string) {
   }
 }
 
+async function retryBusy<T>(operation: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!['EBUSY', 'EACCES', 'EPERM'].includes(code ?? '') || attempt >= 5) throw error;
+      await new Promise(resolve => setTimeout(resolve, 50 * 2 ** attempt));
+    }
+  }
+}
+
 async function moveWithoutReplacing(source: string, target: string, directory: boolean) {
   if (directory) {
     if (await statIfPresent(target)) throw new Error('Already exists: ' + target);
-    await fs.rename(source, target);
+    await retryBusy(() => fs.rename(source, target));
     return;
   }
   // Reserve the name exclusively. rename preserves file contents and timestamps.
-  const placeholder = await fs.open(target, 'wx');
+  const placeholder = await retryBusy(() => fs.open(target, 'wx'));
   await placeholder.close();
   try {
-    await fs.rename(source, target);
+    await retryBusy(() => fs.rename(source, target));
   } catch (error) {
-    await fs.unlink(target);
+    await retryBusy(() => fs.unlink(target));
     throw error;
   }
 }
@@ -47,6 +59,7 @@ async function applyMoves(dir: string, moves: Move[]) {
     }
   }
 
+  const overlap = moves.some(move => sources.has(key(move.target)));
   const stage = await fs.mkdtemp(path.join(dir, '.ipm-'));
   const completed: Move[] = [];
   const steps = moves.map((move, index) => ({ ...move, temporary: path.join(stage, String(index)) }));
@@ -58,13 +71,16 @@ async function applyMoves(dir: string, moves: Move[]) {
       to: path.relative(dir, target),
       temporary: path.basename(temporary),
     }))), { flag: 'wx' });
-    for (const { source, temporary, directory } of steps) {
-      await fs.rename(source, temporary);
-      completed.push({ source, target: temporary, directory });
+    if (overlap) {
+      for (const { source, temporary, directory } of steps) {
+        await retryBusy(() => fs.rename(source, temporary));
+        completed.push({ source, target: temporary, directory });
+      }
     }
-    for (const { temporary, target, directory } of steps) {
-      await moveWithoutReplacing(temporary, target, directory);
-      completed.push({ source: temporary, target, directory });
+    for (const move of steps) {
+      const source = overlap ? move.temporary : move.source;
+      await moveWithoutReplacing(source, move.target, move.directory);
+      completed.push({ source, target: move.target, directory: move.directory });
     }
   } catch (error) {
     const failures: unknown[] = [];
@@ -77,7 +93,11 @@ async function applyMoves(dir: string, moves: Move[]) {
     }
     if (failures.length) {
       keepStage = true;
-      throw new Error('Could not restore all original names. Remaining files are in ' + stage, { cause: error });
+      throw new Error([
+        'Batch rename failed: ' + String(error),
+        'Restore failed: ' + String(failures[0]),
+        'Recovery manifest: ' + manifest,
+      ].join('\n'), { cause: error });
     }
     throw error;
   } finally {
