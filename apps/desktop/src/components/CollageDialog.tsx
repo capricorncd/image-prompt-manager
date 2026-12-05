@@ -253,7 +253,7 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
         <div
           role="tablist"
           aria-label={t('collage.operation')}
-          className="inline-flex rounded bg-zinc-950 p-0.5"
+          className="mx-auto flex w-fit rounded bg-zinc-950 p-0.5"
           onKeyDown={(e) => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
             e.preventDefault();
@@ -284,23 +284,23 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
           role="tabpanel"
           id="collage-panel"
           aria-labelledby={`collage-tab-${mode}`}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center justify-center gap-2"
         >
-          <select
-            aria-label={t('collage.cell')}
-            value={active}
-            onChange={(e) => setActive(Number(e.target.value))}
-            className="max-w-[18rem] min-w-[7rem] flex-1 truncate rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs"
-          >
-            <option value={-1}>{t('collage.selectCell')}</option>
-            {items.map((item, i) => (
-              <option key={item.path} value={i}>
-                {i + 1}. {item.path.split(/[\\/]/).pop()}
-              </option>
-            ))}
-          </select>
           {mode === 'sort' ? (
             <>
+              <select
+                aria-label={t('collage.cell')}
+                value={active}
+                onChange={(e) => setActive(Number(e.target.value))}
+                className="min-w-0 max-w-[min(18rem,100%)] truncate rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs"
+              >
+                <option value={-1}>{t('collage.selectCell')}</option>
+                {items.map((item, i) => (
+                  <option key={item.path} value={i}>
+                    {i + 1}. {item.path.split(/[\\/]/).pop()}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 title={t('collage.earlier')}
@@ -326,20 +326,25 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
             <fieldset
               disabled={!chosen || !plan}
               aria-label={t('collage.adjust')}
-              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs disabled:opacity-45"
+              className="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs disabled:opacity-45"
             >
-              <select
-                aria-label={t('collage.fit')}
-                className="rounded border border-zinc-600 bg-zinc-800 px-2 py-1"
-                value={cellEdit.fit}
-                onChange={(e) => editCell(active, { fit: e.target.value as CellEdit['fit'] })}
-              >
+              <div role="radiogroup" aria-label={t('collage.fit')} className="flex rounded bg-zinc-950 p-0.5">
                 {(['auto', 'contain', 'cover'] as const).map((fit) => (
-                  <option key={fit} value={fit}>
-                    {t('collage.fit.' + fit)}
-                  </option>
+                  <label key={fit} className="relative">
+                    <input
+                      type="radio"
+                      name="collage-fit"
+                      value={fit}
+                      checked={cellEdit.fit === fit}
+                      onChange={() => editCell(active, { fit })}
+                      className="peer sr-only"
+                    />
+                    <span className="block rounded px-2 py-1 text-zinc-400 peer-checked:bg-zinc-700 peer-checked:text-white peer-focus-visible:outline">
+                      {t('collage.fit.' + fit)}
+                    </span>
+                  </label>
                 ))}
-              </select>
+              </div>
               <label className="flex items-center gap-2">
                 {t('collage.zoom')}
                 <input
@@ -384,9 +389,6 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
               </button>
             </fieldset>
           )}
-          <span className="hidden text-xs text-zinc-400 xl:inline">
-            {t(mode === 'sort' ? 'collage.dragSort' : 'collage.dragPan')}
-          </span>
         </div>
       </fieldset>
       {error && (

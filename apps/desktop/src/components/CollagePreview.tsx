@@ -91,7 +91,19 @@ export function CollagePreview({
       >
         <canvas
           ref={canvas}
-          aria-label={t('collage.preview')}
+          aria-label={
+            mode === 'adjust' && items[active]
+              ? `${t('collage.preview')} · ${items[active].path.split(/[\\/]/).pop()}`
+              : t('collage.preview')
+          }
+          tabIndex={mode === 'adjust' && !disabled ? 0 : undefined}
+          aria-keyshortcuts={mode === 'adjust' ? 'ArrowLeft ArrowRight' : undefined}
+          onKeyDown={(e) => {
+            if (disabled || mode !== 'adjust' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+            e.preventDefault();
+            const step = e.key === 'ArrowRight' ? 1 : -1;
+            onSelect(Math.max(0, Math.min(items.length - 1, active + step)));
+          }}
           title={t(mode === 'sort' ? 'collage.dragSort' : 'collage.dragPan')}
           className="absolute inset-0 block h-full w-full touch-none"
           style={{ cursor: disabled ? 'default' : mode === 'adjust' ? 'move' : 'grab' }}
