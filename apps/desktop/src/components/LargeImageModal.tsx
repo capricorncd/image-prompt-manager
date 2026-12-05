@@ -87,6 +87,7 @@ function ImageEditor({
   const [recipe, setRecipe] = useState<ImageRecipe>(() => initial(blank));
   const [baseline, setBaseline] = useState<ImageRecipe>(() => initial(blank));
   const [busy, setBusy] = useState(false);
+  const [loadVersion, setLoadVersion] = useState(0);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -110,12 +111,8 @@ function ImageEditor({
     : blank;
   const size = orientedSize(imageSize, recipe.turns);
   const scale = Math.min(viewport.width / size.width, viewport.height / size.height, 1);
-  const dirty =
-    JSON.stringify(recipe) !== JSON.stringify(baseline) &&
-    (JSON.stringify(pixelCrop(recipe.crop, size)) !==
-      JSON.stringify(pixelCrop(baseline.crop, orientedSize(imageSize, baseline.turns))) ||
-      recipe.turns !== baseline.turns ||
-      recipe.flipped !== baseline.flipped);
+  const nextRecipe = { ...recipe, crop: pixelCrop(recipe.crop, size) };
+  const dirty = JSON.stringify(nextRecipe) !== JSON.stringify(baseline);
   const transform = imageMatrix(imageSize, recipe);
   const editable = Boolean(source?.data.editable);
 
@@ -158,10 +155,27 @@ function ImageEditor({
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [path]);
+  }, [path, loadVersion]);
 
-  function leave(action?: () => void) {
-    if (action && !locked.current && (!dirty || window.confirm(t('edit.discard')))) action();
+  async function leave(action?: () => void) {
+    if (!action || locked.current) return;
+    if (!editable || !source || !dirty) {
+      action();
+      return;
+    }
+    locked.current = true;
+    setBusy(true);
+    try {
+      await window.electronAPI.saveCropDraft(path, source.data.revision, nextRecipe);
+      setBaseline(nextRecipe);
+      setSource({ ...source, data: { ...source.data, recipe: nextRecipe } });
+      action();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -212,7 +226,7 @@ function ImageEditor({
   }
   function move(e: ReactPointerEvent) {
     const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
+    if (locked.current || !d || d.id !== e.pointerId) return;
     const crop = changeCrop(
       d.start,
       d.handle,
@@ -236,7 +250,7 @@ function ImageEditor({
     setMessage('');
     try {
       let revision: string;
-      const next = restore ? initial(imageSize) : { ...recipe, crop: pixelCrop(recipe.crop, size) };
+      const next = restore ? initial(imageSize) : nextRecipe;
       if (restore) {
         revision = await window.electronAPI.restoreEditedImage(path, source.data.revision);
       } else {
@@ -252,9 +266,9 @@ function ImageEditor({
           new Uint8Array(await blob.arrayBuffer())
         );
       }
-      setSource({ ...source, data: { ...source.data, revision, recipe: restore ? null : next } });
-      setBaseline(next);
-      setRecipe(next);
+      setSource(null);
+      setFailed(false);
+      setLoadVersion(value => value + 1);
       const state = useAppStore.getState();
       state.setImageRevision(path, revision);
       if (state.selectedPath === path)
@@ -440,10 +454,10 @@ function ImageEditor({
           <button
             type="button"
             className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-sm text-white disabled:opacity-40"
-            disabled={!editable || busy || !dirty}
+            disabled={!editable || busy || (!dirty && !source?.data.recipe)}
             onClick={() => void commit(false)}
           >
-            {t('edit.done')}
+            {t('edit.overwrite')}
           </button>
         </footer>
       </section>

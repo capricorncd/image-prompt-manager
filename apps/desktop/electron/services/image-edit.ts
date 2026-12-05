@@ -16,7 +16,12 @@ const formats: Record<string, string> = {
   '.tif': 'image/tiff',
   '.tiff': 'image/tiff',
 };
-const inProgress = new Set<string>();
+const pending = new Map<string, Promise<void>>();
+interface CropDraft {
+  revision: string;
+  pixels: string;
+  recipe: ImageRecipe;
+}
 interface Entry {
   original: string;
   output: string;
@@ -104,6 +109,11 @@ async function existingEntry(file: string, current: Buffer, revision: string) {
   return entry;
 }
 
+async function cropDraft(dir: string, revision: string, current: Buffer, mime: string) {
+  const draft = await readOptional<CropDraft>(path.join(dir, 'crop.json'));
+  return draft && (draft.revision === revision || draft.pixels === pixelKey(current, mime)) ? draft.recipe : null;
+}
+
 async function originalBytes(file: string, entry: Entry) {
   const bytes = await fs.readFile(path.join(historyDir(file), entry.original + '.original'));
   if (digest(bytes) !== entry.original) throw new Error('Original image backup failed verification');
@@ -117,12 +127,17 @@ function canEdit(bytes: Buffer, mime: string) {
 }
 
 export async function readEditableImage(file: string): Promise<EditableImage> {
-  const current = await fs.readFile(file);
-  const revision = digest(current);
-  const entry = await existingEntry(file, current, revision);
-  const bytes = entry ? await originalBytes(file, entry) : current;
-  const mime = mimeOf(file);
-  return { bytes, revision, mime, editable: canEdit(bytes, mime), recipe: entry?.recipe ?? null };
+  return withImageLock(file, async () => {
+    const current = await fs.readFile(file);
+    const revision = digest(current);
+    const dir = historyDir(file);
+    await finishPendingOverwrite(dir, revision);
+    const entry = await existingEntry(file, current, revision);
+    const bytes = entry ? await originalBytes(file, entry) : current;
+    const mime = mimeOf(file);
+    const draft = await cropDraft(dir, revision, current, mime);
+    return { bytes, revision, mime, editable: canEdit(bytes, mime), recipe: draft ?? entry?.recipe ?? null };
+  });
 }
 
 async function atomicWrite(file: string, data: Buffer | string) {
@@ -137,12 +152,14 @@ async function atomicWrite(file: string, data: Buffer | string) {
 
 async function withImageLock<T>(file: string, run: () => Promise<T>) {
   const key = process.platform === 'win32' ? file.toLowerCase() : file;
-  if (inProgress.has(key)) throw new Error('Another edit is being saved.');
-  inProgress.add(key);
+  const previous = pending.get(key) ?? Promise.resolve();
+  const result = previous.then(run);
+  const settled = result.then(() => {}, () => {});
+  pending.set(key, settled);
   try {
-    return await run();
+    return await result;
   } finally {
-    inProgress.delete(key);
+    if (pending.get(key) === settled) pending.delete(key);
   }
 }
 
@@ -220,6 +237,36 @@ async function keepMetadata(file: string, current: Buffer, rendered: Buffer, tmp
   }
 }
 
+// Keep the completion marker until the old draft and any legacy backups are gone.
+// If the app stops after replacing the image, the next open finishes the cleanup.
+async function finishPendingOverwrite(dir: string, revision: string) {
+  const marker = path.join(dir, 'overwrite.json');
+  const txn = await readOptional<{ output: string }>(marker);
+  if (!txn) return;
+  if (txn.output === revision) {
+    for (const name of await fs.readdir(dir)) {
+      if (name === 'crop.json' || name === 'edits.json' || /^[a-f0-9]{64}\.original$/.test(name)) {
+        await fs.unlink(path.join(dir, name));
+      }
+    }
+  }
+  await fs.unlink(marker);
+}
+
+export async function saveCropDraft(file: string, revision: string, recipe: ImageRecipe) {
+  return withImageLock(file, async () => {
+    validateRecipe(recipe);
+    const current = await verifyRevision(file, revision);
+    const mime = mimeOf(file);
+    if (!canEdit(current, mime)) throw new Error('Unsupported animated or image format');
+    const dir = historyDir(file);
+    await finishPendingOverwrite(dir, revision);
+    await fs.mkdir(dir, { recursive: true });
+    const draft: CropDraft = { revision, pixels: pixelKey(current, mime), recipe };
+    await atomicWrite(path.join(dir, 'crop.json'), JSON.stringify(draft));
+  });
+}
+
 export async function saveEditedImage(
   file: string,
   revision: string,
@@ -232,23 +279,19 @@ export async function saveEditedImage(
     const mime = mimeOf(file);
     if (!canEdit(current, mime)) throw new Error('Unsupported animated or image format');
     const bytes = Buffer.from(image);
-    pixelKey(bytes, mime); // fail before publishing an unexpected encoder format
+    pixelKey(bytes, mime);
     const dir = historyDir(file);
+    await finishPendingOverwrite(dir, revision);
     await fs.mkdir(dir, { recursive: true });
-    const previous = await existingEntry(file, current, revision);
-    if (previous) await originalBytes(file, previous);
-    const original = previous?.original ?? revision;
-    if (!previous) await atomicWrite(path.join(dir, original + '.original'), current);
     const tmp = path.join(dir, randomUUID() + path.extname(file));
     try {
       await keepMetadata(file, current, bytes, tmp);
-      const output = await fs.readFile(tmp);
-      const entry: Entry = { original, output: digest(output), pixels: pixelKey(output, mime), recipe };
+      const output = digest(await fs.readFile(tmp));
       await verifyRevision(file, revision);
-      // Both versions remain resolvable across an interruption between these two renames.
-      await atomicWrite(path.join(dir, 'edits.json'), JSON.stringify(previous ? [entry, previous] : [entry]));
+      await atomicWrite(path.join(dir, 'overwrite.json'), JSON.stringify({ output }));
       await fs.rename(tmp, file);
-      return entry.output;
+      await finishPendingOverwrite(dir, output);
+      return output;
     } finally {
       await fs.rm(tmp, { force: true });
     }
@@ -258,11 +301,17 @@ export async function saveEditedImage(
 export async function restoreEditedImage(file: string, revision: string) {
   return withImageLock(file, async () => {
     const current = await verifyRevision(file, revision);
+    const dir = historyDir(file);
+    await finishPendingOverwrite(dir, revision);
     const entry = await existingEntry(file, current, revision);
-    if (!entry) throw new Error('Original is unavailable');
-    const bytes = await originalBytes(file, entry);
-    await verifyRevision(file, revision);
-    await atomicWrite(file, bytes);
-    return entry.original;
+    if (entry) {
+      const bytes = await originalBytes(file, entry);
+      await verifyRevision(file, revision);
+      await atomicWrite(file, bytes);
+    } else if (!(await cropDraft(dir, revision, current, mimeOf(file)))) {
+      throw new Error('Original is unavailable');
+    }
+    await fs.rm(path.join(dir, 'crop.json'), { force: true });
+    return entry?.original ?? revision;
   });
 }

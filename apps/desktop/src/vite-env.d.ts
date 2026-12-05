@@ -8,6 +8,7 @@ declare global {
     electronAPI: {
       renameImages(files: string[], prefix: string): Promise<{ originalPath: string; newPath: string }[]>;
       readEditableImage(file: string): Promise<import('../electron/types/image-edit').EditableImage>;
+      saveCropDraft(file: string, revision: string, recipe: import('../electron/types/image-edit').ImageRecipe): Promise<void>;
       saveEditedImage(file: string, revision: string, recipe: import('../electron/types/image-edit').ImageRecipe, bytes: Uint8Array): Promise<string>;
       restoreEditedImage(file: string, revision: string): Promise<string>;
       ping(): Promise<'pong'>;
