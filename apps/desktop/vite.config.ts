@@ -23,6 +23,11 @@ export default defineConfig({
       },
       {
         entry: 'electron/preload.ts',
+        vite: {
+          build: {
+            rollupOptions: { output: { format: 'cjs', entryFileNames: 'preload.cjs' } },
+          },
+        },
         onstart(args) {
           args.reload();
         },

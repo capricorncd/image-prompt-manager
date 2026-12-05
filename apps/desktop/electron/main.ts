@@ -9,7 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** 开发环境：Vite 渲染进程地址；生产：打包后的 index.html */
 const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL'];
-const PRELOAD_SCRIPT = path.join(__dirname, 'preload.js');
+const PRELOAD_SCRIPT = path.join(__dirname, 'preload.cjs');
 
 /** 窗口图标路径：开发时从 build 目录读，打包后从 resources/build 读；Windows 优先 .ico，无则用 .png */
 function getWindowIconPath(): string | undefined {
