@@ -2,6 +2,7 @@ export type Locale = 'zh' | 'en' | 'ja';
 
 const messages: Record<Locale, Record<string, string>> = {
   zh: {
+    'grid.backToTop': '返回顶部',
     'transfer.moveTitle': '将选中的 {n} 张图片移动到此目录？',
     'transfer.copyTitle': '将选中的 {n} 张图片复制到此目录？',
     'transfer.copyOption': '复制（保留源文件）',
@@ -132,6 +133,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   en: {
+    'grid.backToTop': 'Back to top',
     'transfer.moveTitle': 'Move the selected images ({n}) to this folder?',
     'transfer.copyTitle': 'Copy the selected images ({n}) to this folder?',
     'transfer.copyOption': 'Copy (keep source files)',
@@ -262,6 +264,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   ja: {
+    'grid.backToTop': '先頭に戻る',
     'transfer.moveTitle': '選択した画像 {n} 枚をこのフォルダーに移動しますか？',
     'transfer.copyTitle': '選択した画像 {n} 枚をこのフォルダーにコピーしますか？',
     'transfer.copyOption': 'コピー（元のファイルを残す）',

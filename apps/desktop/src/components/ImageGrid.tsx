@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid } from 'react-window';
-import { CheckSquare, LayoutGrid, Maximize2, RefreshCw, Square, X } from 'lucide-react';
+import { ArrowUpToLine, CheckSquare, LayoutGrid, Maximize2, RefreshCw, Square, X } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
@@ -12,6 +12,10 @@ import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
 const GAP = 8;
 const MIN_CELL_SIZE = 100;
 const CAPTION_HEIGHT = 24;
+const SCROLLBAR_WIDTH = 12;
+const GridContent = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(({ style, ...props }, ref) => (
+  <div {...props} ref={ref} style={{ ...style, height: Number(style?.height ?? 0) + 48 }} />
+));
 
 interface CellProps {
   columnIndex: number;
@@ -42,6 +46,7 @@ export function ImageGrid() {
   const metadataRequest = useRef(0);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
+  const [scrolled, setScrolled] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 800, height: 560 });
   const [pathToDelete, setPathToDelete] = useState<string | null>(null);
@@ -197,7 +202,7 @@ export function ImageGrid() {
   }, [deleting]);
 
   const { width: gridWidth, height: gridHeight } = size;
-  const widthForColumns = Math.max(MIN_CELL_SIZE, gridWidth - GAP);
+  const widthForColumns = Math.max(1, gridWidth - SCROLLBAR_WIDTH - GAP);
   const columnCount = Math.max(1, Math.floor((widthForColumns + GAP) / (MIN_CELL_SIZE + GAP)));
   const columnWidth = widthForColumns / columnCount;
   const rowHeight = columnWidth + GAP + CAPTION_HEIGHT;
@@ -398,20 +403,30 @@ export function ImageGrid() {
           </button>
         </div>
       </div>
-      <div ref={containerRef} className="min-h-0 flex-1">
+      <div ref={containerRef} className="relative min-h-0 flex-1">
         <Grid
           ref={gridRef}
+          className="image-grid-scroll"
+          innerElementType={GridContent}
+          onScroll={({ scrollTop }) => setScrolled(scrollTop > 0)}
           columnCount={columnCount}
           columnWidth={columnWidth}
           rowCount={rowCount}
           rowHeight={rowHeight}
           height={gridHeight}
-          width={widthForColumns}
+          width={gridWidth}
           overscanRowCount={3}
-          style={{ overflowX: 'hidden' }}
+          style={{ overflowX: 'hidden', overflowY: 'scroll' }}
         >
           {Cell}
         </Grid>
+        {scrolled && (
+          <button type="button" title={t('grid.backToTop')} aria-label={t('grid.backToTop')}
+            onClick={() => gridRef.current?.scrollTo({ scrollTop: 0 })}
+            className="absolute right-5 bottom-2 grid size-8 place-items-center rounded-full border border-zinc-600 bg-zinc-800 text-zinc-200 shadow hover:bg-zinc-700">
+            <ArrowUpToLine size={16} />
+          </button>
+        )}
       </div>
 
       {collageFiles && (
