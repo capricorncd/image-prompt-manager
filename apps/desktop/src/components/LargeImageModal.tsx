@@ -33,13 +33,17 @@ interface Props {
 }
 
 const blank: Size = { width: 1, height: 1 };
-const initial = (size: Size): ImageRecipe => ({
-  turns: 0,
-  flipped: false,
-  portrait: true,
-  preset: 'free',
-  crop: largestCrop(size, null),
-});
+function initial(size: Size, saved?: ImageRecipe | null): ImageRecipe {
+  // Recoverable edits are decoded from the original backup. The crop has the displayed output dimensions.
+  const crop = saved?.crop ?? largestCrop(size, null);
+  return {
+    turns: saved?.turns ?? 0,
+    flipped: saved?.flipped ?? false,
+    portrait: crop.width === crop.height ? (saved?.portrait ?? true) : crop.height > crop.width,
+    preset: saved?.preset ?? 'free',
+    crop,
+  };
+}
 const handles = ['nw', 'ne', 'sw', 'se'] as const;
 
 function Tool({
@@ -149,7 +153,7 @@ function ImageEditor({
         element.src = url;
         await element.decode();
         if (!active) return;
-        const start = data.recipe ?? initial({ width: element.naturalWidth, height: element.naturalHeight });
+        const start = initial({ width: element.naturalWidth, height: element.naturalHeight }, data.recipe);
         setRecipe(start);
         setBaseline(start);
         setSource({ element, data });
@@ -423,7 +427,7 @@ function ImageEditor({
         <footer className="flex shrink-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
           <fieldset
             disabled={!editable || busy}
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto disabled:opacity-45"
+            className={cn('flex min-w-0 flex-1 items-center gap-1 overflow-x-auto disabled:opacity-45', !source && 'invisible')}
           >
             <Tool label={t('edit.flip')} onClick={flip}>
               <FlipHorizontal2 size={18} />
