@@ -14,7 +14,7 @@ import {
   endExifTool,
   getEmptyParameters,
 } from './services/metadata-service.js';
-import { listImageFiles, listDirectories, watchDirectory, isPathUnderBase } from './services/file-service.js';
+import { isImageFile, listImageFiles, listDirectories, watchDirectory, isPathUnderBase } from './services/file-service.js';
 import type { SDImageMetadata, PNGMetadata } from './types/metadata.js';
 import { addOpenedRoot, removeOpenedRoot, getOpenedRoots, validatePathUnderRoot } from './shared-state.js';
 
@@ -27,6 +27,21 @@ function getMainWindow(): BrowserWindow | null {
 
 function validateUnderRoot(filePath: string): boolean {
   return validatePathUnderRoot(filePath);
+}
+
+function listedImagePath(file: string): string {
+  if (typeof file !== 'string' || !path.isAbsolute(file) || !isImageFile(file)) throw new Error('Invalid image path');
+  const target = path.resolve(file);
+  if (!getOpenedRoots().some(root => path.relative(root, path.dirname(target)) === '')) {
+    throw new Error('Image is outside the current folder list');
+  }
+  return target;
+}
+
+async function revealListedImage(file: string): Promise<void> {
+  const target = listedImagePath(file);
+  if (!(await fs.promises.lstat(target)).isFile()) throw new Error('Image is no longer available');
+  await revealFile(target);
 }
 
 function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string[]) {
@@ -152,17 +167,13 @@ export function registerIpcHandlers(): void {
     return action === 1 ? 'remove' : null;
   });
 
+  ipcMain.handle('fs:revealImage', (_, file: string) => revealListedImage(file));
   ipcMain.handle('fs:showImageMenu', async (event, file: string, x: number, y: number, previewLabel: string, revealLabel: string) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || typeof file !== 'string') return null;
-    const target = path.resolve(file);
-    const belongsToList = getOpenedRoots().some(root => path.relative(root, path.dirname(target)) === '');
-    if (!belongsToList) throw new Error('Image is outside the current folder list');
+    const target = listedImagePath(file);
     const action = await chooseMenuItem(win, x, y, [previewLabel, revealLabel]);
-    if (action === 1) {
-      if (!(await fs.promises.stat(target)).isFile()) throw new Error('Image is no longer available');
-      await revealFile(target);
-    }
+    if (action === 1) await revealListedImage(target);
     return action === 0 ? 'preview' : null;
   });
 

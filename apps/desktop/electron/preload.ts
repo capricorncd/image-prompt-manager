@@ -56,6 +56,9 @@ const electronAPI = {
   showImageMenu(file: string, x: number, y: number, previewLabel: string, revealLabel: string): Promise<'preview' | null> {
     return ipcRenderer.invoke('fs:showImageMenu', file, x, y, previewLabel, revealLabel);
   },
+  revealImage(file: string): Promise<void> {
+    return ipcRenderer.invoke('fs:revealImage', file);
+  },
   showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, removeLabel: string): Promise<'remove' | null> {
     return ipcRenderer.invoke('fs:showDirectoryMenu', dir, x, y, openLabel, removeLabel);
   },

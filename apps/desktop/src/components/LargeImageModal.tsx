@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { FlipHorizontal2, RectangleHorizontal, RectangleVertical, RotateCcwSquare, X } from 'lucide-react';
+import { FlipHorizontal2, Folder, FolderOpen, RectangleHorizontal, RectangleVertical, RotateCcwSquare, X } from 'lucide-react';
 import type { EditableImage, ImageRecipe, ImageSaveMode } from '../../electron/types/image-edit';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
@@ -191,6 +191,14 @@ function ImageEditor({
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   });
+
+  async function showInFolder() {
+    try {
+      await window.electronAPI.revealImage(path);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   function choose(preset: Preset, portrait: boolean) {
     const ratio = cropRatio(preset, portrait);
@@ -403,6 +411,14 @@ function ImageEditor({
               {message || t('edit.viewOnly')}
             </div>
           )}
+        </div>
+        <div className="flex shrink-0 bg-zinc-950 px-3 pb-1">
+          <button type="button" aria-label={t('grid.revealFile')} title={t('grid.revealFile')}
+            onClick={showInFolder}
+            className="group grid size-8 place-items-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-emerald-400">
+            <Folder size={18} aria-hidden="true" className="group-hover:hidden" />
+            <FolderOpen size={18} aria-hidden="true" className="hidden group-hover:block" />
+          </button>
         </div>
         <footer className="flex shrink-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
           <fieldset
