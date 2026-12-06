@@ -69,8 +69,7 @@ interface AppState {
   resetOnDirChange: () => void;
   /** 另存为后替换列表中的路径并保持选中，用于保持滚动与选中状态 */
   replaceImagePaths: (changes: { originalPath: string; newPath: string }[]) => void;
-  /** 从列表中移除一张图片（如删除文件后） */
-  removeImagePath: (path: string) => void;
+  removeImagePaths: (paths: string[]) => void;
   /** 启动时恢复目录列表（仅用于从持久化恢复） */
   restoreDirectories: (dirs: string[], currentDir: string | null) => void;
   locale: Locale;
@@ -254,25 +253,27 @@ export const useAppStore = create<AppState>((set) => ({
       };
     }),
 
-  removeImagePath: (path) =>
+  removeImagePaths: (paths) =>
     set((s) => {
       const norm = (p: string) => p.replace(/\\/g, '/');
-      const target = norm(path);
-      const nextPaths = s.imagePaths.filter((p) => norm(p) !== target);
-      if (nextPaths.length === s.imagePaths.length) return s;
-      const wasSelected = s.selectedPath ? norm(s.selectedPath) === target : false;
-      const nextBatchSelectedPaths = s.batchSelectedPaths.filter((p) => norm(p) !== target);
+      const removed = new Set(paths.map(norm));
+      const keep = (p: string) => !removed.has(norm(p));
+      const nextPaths = s.imagePaths.filter(keep);
+      const wasSelected = s.selectedPath !== null && !keep(s.selectedPath);
+      const nextBatchSelectedPaths = s.batchSelectedPaths.filter(keep);
       return {
         imagePaths: nextPaths,
         selectedPath: wasSelected ? null : s.selectedPath,
         batchSelectedPaths: nextBatchSelectedPaths,
         batchSelectionAnchor:
-          s.batchSelectionAnchor && norm(s.batchSelectionAnchor) === target
+          s.batchSelectionAnchor && !keep(s.batchSelectionAnchor)
             ? nextBatchSelectedPaths.at(-1) ?? null
             : s.batchSelectionAnchor,
         metadata: wasSelected ? null : s.metadata,
+        rawMetadata: wasSelected ? {} : s.rawMetadata,
         editedMetadata: wasSelected ? null : s.editedMetadata,
-        totalImageCount: s.totalImageCount != null ? s.totalImageCount - 1 : null,
+        imageRevisions: Object.fromEntries(Object.entries(s.imageRevisions).filter(([file]) => keep(file))),
+        totalImageCount: s.totalImageCount != null ? s.totalImageCount - (s.imagePaths.length - nextPaths.length) : null,
       };
     }),
 

@@ -7,6 +7,7 @@ import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
+import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
 
 const GAP = 8;
 const MIN_CELL_SIZE = 100;
@@ -37,7 +38,7 @@ export function ImageGrid() {
   const setBatchSelection = useAppStore((s) => s.setBatchSelection);
   const locale = useAppStore((s) => s.locale);
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
-  const removeImagePath = useAppStore((s) => s.removeImagePath);
+  const removeImagePaths = useAppStore((s) => s.removeImagePaths);
   const metadataRequest = useRef(0);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
@@ -179,7 +180,7 @@ export function ImageGrid() {
     try {
       const result = await window.electronAPI.deleteFile(pathToDelete);
       if (result.ok) {
-        removeImagePath(pathToDelete);
+        removeImagePaths([pathToDelete]);
         setPathToDelete(null);
       } else {
         window.alert(result.error ?? t('grid.deleteFailed'));
@@ -189,7 +190,7 @@ export function ImageGrid() {
     } finally {
       setDeleting(false);
     }
-  }, [pathToDelete, removeImagePath]);
+  }, [pathToDelete, removeImagePaths]);
 
   const handleCancelDelete = useCallback(() => {
     if (!deleting) setPathToDelete(null);
@@ -223,6 +224,12 @@ export function ImageGrid() {
           <div
             role="button"
             tabIndex={0}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'copyMove';
+              const files = batchMode && isSelected ? orderedSelection : [path];
+              e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(files));
+            }}
             onClick={(e) => handleSelect(path, e.shiftKey)}
             onContextMenu={(e) => showImageMenu(e, path)}
             onKeyDown={(e) => {
@@ -241,6 +248,7 @@ export function ImageGrid() {
           >
             <div className="group relative flex aspect-square items-center justify-center overflow-hidden p-1">
               <img
+                draggable={false}
                 src={`local://image?path=${encodeURIComponent(path)}&v=${imageRevisions[path] ?? ''}`}
                 alt=""
                 className="h-full w-full object-contain"
@@ -308,6 +316,7 @@ export function ImageGrid() {
       selectedPath,
       batchMode,
       selectedPaths,
+      orderedSelection,
       locale,
       handleSelect,
       handleDeleteClick,

@@ -6,6 +6,7 @@ import type { SDImageMetadata, PNGMetadata } from './types/metadata';
 declare global {
   interface Window {
     electronAPI: {
+      transferImages: import('../electron/ipc-types').IpcInvokeMap['fs:transferImages'];
       saveCollage(dir: string, output: string, png: Uint8Array): Promise<{ path: string; savedHere: boolean }>;
       renameImages(files: string[], prefix: string): Promise<{ originalPath: string; newPath: string }[]>;
       readEditableImage(file: string): Promise<import('../electron/types/image-edit').EditableImage>;

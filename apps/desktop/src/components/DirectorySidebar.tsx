@@ -4,6 +4,8 @@ import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { UiButton } from './ui';
+import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
+import { TransferImagesDialog } from './TransferImagesDialog';
 
 const REORDER_TYPE = 'application/x-directory-list-item';
 
@@ -15,6 +17,7 @@ export function DirectorySidebar() {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [draggingDir, setDraggingDir] = useState<string | null>(null);
   const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<{ files: string[]; destination: string } | null>(null);
   const draggedDirRef = useRef<string | null>(null);
   const [editingDir, setEditingDir] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -151,19 +154,41 @@ export function DirectorySidebar() {
     setDropTargetDir(null);
   }, []);
 
-  const handleRowDragOver = useCallback((e: React.DragEvent, _dir: string) => {
-    if (!e.dataTransfer.types.includes(REORDER_TYPE)) return;
+  const handleRowDragOver = useCallback((e: React.DragEvent, dir: string) => {
+    const images = e.dataTransfer.types.includes(IMAGE_DRAG_TYPE);
+    if (!images && !e.dataTransfer.types.includes(REORDER_TYPE)) return;
     e.preventDefault();
+    if (images && dir === currentDir) {
+      e.dataTransfer.dropEffect = 'none';
+      setDropTargetDir(null);
+      return;
+    }
     e.dataTransfer.dropEffect = 'move';
-    setDropTargetDir(_dir);
-  }, []);
+    setDropTargetDir(dir);
+  }, [currentDir]);
 
-  const handleRowDragLeave = useCallback(() => {
-    setDropTargetDir(null);
+  const handleRowDragLeave = useCallback((e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTargetDir(null);
   }, []);
 
   const handleRowDrop = useCallback(
     (e: React.DragEvent, toDir: string) => {
+      if (e.dataTransfer.types.includes(IMAGE_DRAG_TYPE)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDropTargetDir(null);
+        if (toDir === currentDir) return;
+        try {
+          const data: unknown = JSON.parse(e.dataTransfer.getData(IMAGE_DRAG_TYPE));
+          if (!Array.isArray(data)) return;
+          const selected = new Set(data);
+          const files = useAppStore.getState().imagePaths.filter(path => selected.has(path));
+          if (files.length) setTransfer({ files, destination: toDir });
+        } catch {
+          // Ignore drops that did not originate from the image grid.
+        }
+        return;
+      }
       if (!e.dataTransfer.types.includes(REORDER_TYPE)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -181,7 +206,7 @@ export function DirectorySidebar() {
       list.splice(insertIdx, 0, fromDir);
       setDirectoryListOrder(list);
     },
-    [directoryList, setDirectoryListOrder]
+    [currentDir, directoryList, setDirectoryListOrder]
   );
 
   const handleDrop = async (e: React.DragEvent) => {
@@ -320,6 +345,7 @@ export function DirectorySidebar() {
           );
         })}
       </div>
+      {transfer && <TransferImagesDialog {...transfer} onDismiss={() => setTransfer(null)} />}
     </aside>
   );
 }

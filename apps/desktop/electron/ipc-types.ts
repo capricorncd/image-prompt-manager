@@ -5,6 +5,7 @@
 
 // 后续实现元数据读写时会扩展
 export interface IpcInvokeMap {
+  'fs:transferImages': (files: string[], destination: string, copy: boolean) => Promise<import('../shared/image-transfer.js').TransferResult>;
   // 示例：'dialog:openDirectory' -> string | null
   // 'metadata:read': (path: string) => Promise<SDImageMetadata>
   // 'metadata:write': (path: string, params: SDImageMetadata) => Promise<void>

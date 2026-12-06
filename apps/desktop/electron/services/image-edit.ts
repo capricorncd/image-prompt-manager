@@ -157,7 +157,7 @@ async function atomicWrite(file: string, data: Buffer | string) {
   }
 }
 
-async function withImageLock<T>(file: string, run: () => Promise<T>) {
+export async function withImageLock<T>(file: string, run: () => Promise<T>) {
   const key = process.platform === 'win32' ? file.toLowerCase() : file;
   const previous = pending.get(key) ?? Promise.resolve();
   const result = previous.then(run);

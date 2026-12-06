@@ -2,6 +2,13 @@ export type Locale = 'zh' | 'en' | 'ja';
 
 const messages: Record<Locale, Record<string, string>> = {
   zh: {
+    'transfer.moveTitle': '将选中的 {n} 张图片移动到此目录？',
+    'transfer.copyTitle': '将选中的 {n} 张图片复制到此目录？',
+    'transfer.copyOption': '复制（保留源文件）',
+    'transfer.move': '移动',
+    'transfer.copy': '复制',
+    'transfer.completed': '已完成 {n} 张',
+    'transfer.conflicts': '已跳过同名文件或已有裁剪记录的图片：',
     'collage.operation': '预览操作',
     'collage.sort': '排序',
     'collage.adjust': '调整图片',
@@ -125,6 +132,13 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   en: {
+    'transfer.moveTitle': 'Move the selected images ({n}) to this folder?',
+    'transfer.copyTitle': 'Copy the selected images ({n}) to this folder?',
+    'transfer.copyOption': 'Copy (keep source files)',
+    'transfer.move': 'Move',
+    'transfer.copy': 'Copy',
+    'transfer.completed': 'Completed: {n}',
+    'transfer.conflicts': 'Skipped because a file or edit history already exists:',
     'collage.operation': 'Preview controls',
     'collage.sort': 'Reorder',
     'collage.adjust': 'Adjust image',
@@ -248,6 +262,13 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   ja: {
+    'transfer.moveTitle': '選択した画像 {n} 枚をこのフォルダーに移動しますか？',
+    'transfer.copyTitle': '選択した画像 {n} 枚をこのフォルダーにコピーしますか？',
+    'transfer.copyOption': 'コピー（元のファイルを残す）',
+    'transfer.move': '移動',
+    'transfer.copy': 'コピー',
+    'transfer.completed': '{n} 枚完了',
+    'transfer.conflicts': '同名ファイルまたは編集履歴があるためスキップしました：',
     'collage.operation': 'プレビュー操作',
     'collage.sort': '並べ替え',
     'collage.adjust': '画像を調整',

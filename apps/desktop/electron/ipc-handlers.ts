@@ -1,5 +1,6 @@
 import { writeCollage } from './services/collage.js';
 import { renameImages } from './services/batch-rename.js';
+import { transferImages } from './services/image-transfer.js';
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
 import { readEditableImage, saveEditedImage, restoreEditedImage } from './services/image-edit.js';
@@ -37,6 +38,8 @@ function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string
 
 export function registerIpcHandlers(): void {
   const outputDirectories = new WeakMap<Electron.WebContents, string>();
+  ipcMain.handle('fs:transferImages', (_, files: string[], destination: string, copy: boolean) =>
+    transferImages(files, destination, copy, getOpenedRoots()));
   ipcMain.handle('image:save-collage', async (event, dir: string, output: string, png: Uint8Array) => {
     if (typeof dir !== 'string' || !path.isAbsolute(dir) ||
         !getOpenedRoots().some(root => path.relative(root, dir) === '')) {
