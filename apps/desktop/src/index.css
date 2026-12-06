@@ -26,3 +26,33 @@ body {
 .image-grid-scroll::-webkit-scrollbar-thumb:hover {
   background: #a1a1aa;
 }
+
+.image-list-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'count batch' 'filters filters' 'actions actions';
+  column-gap: 6px;
+}
+
+.image-list-filters {
+  flex-wrap: wrap;
+  padding-block: 3px;
+}
+
+.image-list-filters select {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #52525b;
+  border-radius: 4px;
+  background: #27272a;
+  padding: 4px 2px;
+  color: #e4e4e7;
+  font-size: 12px;
+}
+
+@container (min-width: 40rem) {
+  .image-list-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'count filters actions batch';
+  }
+}

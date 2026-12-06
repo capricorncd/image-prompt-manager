@@ -8,6 +8,8 @@ import { t } from '../i18n';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
 import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
+import { useListFilters, useVisibleImages, type ImageSort } from '../lib/image-list';
+import { stars, updateRatingPaths } from '../stores/image-ratings';
 
 const GAP = 8;
 const MIN_CELL_SIZE = 100;
@@ -25,7 +27,8 @@ interface CellProps {
 
 export function ImageGrid() {
   const currentDir = useAppStore((s) => s.currentDir);
-  const imagePaths = useAppStore((s) => s.imagePaths);
+  const imagePaths = useVisibleImages();
+  const { query, rating, sort } = useListFilters();
   const imageRevisions = useAppStore(s => s.imageRevisions);
   const hasMore = useAppStore((s) => s.hasMore);
   const totalImageCount = useAppStore((s) => s.totalImageCount);
@@ -51,9 +54,8 @@ export function ImageGrid() {
   const [size, setSize] = useState({ width: 800, height: 560 });
   const [pathToDelete, setPathToDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [largeImageIndex, setLargeImageIndex] = useState<number>(0);
+  const [viewer, setViewer] = useState<{ paths: string[]; index: number } | null>(null);
   const [collageFiles, setCollageFiles] = useState<string[] | null>(null);
-  const [showLargeImageModal, setShowLargeImageModal] = useState(false);
 
   const loadPage = useCallback(async () => {
     if (!currentDir || !window.electronAPI?.listImages) return;
@@ -103,6 +105,16 @@ export function ImageGrid() {
   const allSelected = imagePaths.length > 0 && selectedCount === imagePaths.length;
 
   useEffect(() => {
+    gridRef.current?.scrollTo({ scrollTop: 0 });
+  }, [currentDir, query, rating, sort]);
+
+  useEffect(() => {
+    if (batchMode && !loading && orderedSelection.length !== batchSelectedPaths.length) {
+      setBatchSelection(orderedSelection);
+    }
+  }, [batchMode, loading, orderedSelection, batchSelectedPaths, setBatchSelection]);
+
+  useEffect(() => {
     if (selectAllRef.current) {
       selectAllRef.current.indeterminate = selectedCount > 0 && !allSelected;
     }
@@ -133,7 +145,7 @@ export function ImageGrid() {
 
   const handleSelect = useCallback((path: string, extendRange: boolean) => {
     if (batchMode) {
-      toggleBatchSelection(path, extendRange);
+      toggleBatchSelection(path, extendRange, imagePaths);
       const state = useAppStore.getState();
       if (!state.batchSelectedPaths.includes(path)) {
         if (!state.selectedPath || !state.batchSelectedPaths.includes(state.selectedPath)) {
@@ -143,7 +155,7 @@ export function ImageGrid() {
       }
     }
     void showMetadata(path);
-  }, [batchMode, toggleBatchSelection, showMetadata]);
+  }, [batchMode, imagePaths, toggleBatchSelection, showMetadata]);
 
   function selectAll(checked: boolean) {
     setBatchSelection(checked ? imagePaths : []);
@@ -160,11 +172,16 @@ export function ImageGrid() {
   }, []);
 
   const openLargeImage = useCallback((file: string) => {
-    const index = useAppStore.getState().imagePaths.indexOf(file);
-    if (index < 0) return;
-    setLargeImageIndex(index);
-    setShowLargeImageModal(true);
-  }, []);
+    const index = imagePaths.indexOf(file);
+    // Keep browsing this result set while ratings are being edited in the viewer.
+    if (index >= 0) setViewer({ paths: imagePaths, index });
+  }, [imagePaths]);
+
+  function stepViewer(step: number) {
+    setViewer(current => current && {
+      ...current, index: (current.index + step + current.paths.length) % current.paths.length,
+    });
+  }
 
   const showImageMenu = useCallback(async (e: React.MouseEvent, file: string) => {
     e.preventDefault();
@@ -185,6 +202,7 @@ export function ImageGrid() {
     try {
       const result = await window.electronAPI.deleteFile(pathToDelete);
       if (result.ok) {
+        updateRatingPaths([{ originalPath: pathToDelete }]);
         removeImagePaths([pathToDelete]);
         setPathToDelete(null);
       } else {
@@ -340,14 +358,33 @@ export function ImageGrid() {
 
   return (
     <main className="@container flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-900">
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b border-zinc-700 px-3 @min-[24rem]:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <span className="truncate text-sm text-zinc-400">
-          {totalImageCount == null && hasMore
+      <div className="image-list-toolbar shrink-0 items-center border-b border-zinc-700 px-3 py-1">
+        <span className="truncate text-sm text-zinc-400 [grid-area:count]">
+          {query.trim() || rating !== null
+            ? t('grid.filteredCount', { n: imagePaths.length, total: totalImageCount ?? 0 })
+            : totalImageCount == null && hasMore
             ? t('grid.countMore', { n: imagePaths.length })
             : t('grid.count', { n: totalImageCount ?? imagePaths.length })}
         </span>
+        <div className="image-list-filters flex min-w-0 items-center gap-1 [grid-area:filters]">
+          <input type="search" aria-label={t('grid.search')} placeholder={t('grid.search')} value={query}
+            onChange={e => useListFilters.setState({ query: e.target.value })}
+            className="min-w-16 flex-1 rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs" />
+          <select aria-label={t('grid.ratingFilter')} value={rating ?? ''}
+            onChange={e => useListFilters.setState({ rating: e.target.value === '' ? null : Number(e.target.value) })}>
+            <option value="">{t('grid.allRatings')}</option>
+            <option value="0">{t('grid.unrated')}</option>
+            {stars.map(n => <option key={n} value={n}>{t('grid.stars', { n })}</option>)}
+          </select>
+          <select aria-label={t('grid.sort')} value={sort}
+            onChange={e => useListFilters.setState({ sort: e.target.value as ImageSort })}>
+            {(['nameAsc', 'nameDesc', 'ratingDesc', 'ratingAsc'] as const).map(value =>
+              <option key={value} value={value}>{t('grid.' + value)}</option>
+            )}
+          </select>
+        </div>
         {(batchMode || loading) && (
-          <div className="col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-2 pb-2 @min-[24rem]:flex-nowrap @min-[24rem]:col-start-2 @min-[24rem]:row-start-1 @min-[24rem]:pb-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 [grid-area:actions]">
             {loading && <span className="text-xs text-zinc-500">{t('grid.loading')}</span>}
             {batchMode && selectedCount >= 2 && (
               <button
@@ -374,7 +411,7 @@ export function ImageGrid() {
             )}
           </div>
         )}
-        <div className="col-start-2 row-start-1 flex h-12 items-center gap-2 whitespace-nowrap @min-[24rem]:col-start-3">
+        <div className="flex h-9 items-center justify-end gap-2 whitespace-nowrap [grid-area:batch]">
           <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-zinc-300">
             <input
               type="checkbox"
@@ -420,6 +457,9 @@ export function ImageGrid() {
         >
           {Cell}
         </Grid>
+        {!loading && !imagePaths.length && (query.trim() || rating !== null) && (
+          <p className="pointer-events-none absolute inset-x-3 top-8 text-center text-sm text-zinc-500">{t('grid.noMatches')}</p>
+        )}
         {scrolled && (
           <button type="button" title={t('grid.backToTop')} aria-label={t('grid.backToTop')}
             onClick={() => gridRef.current?.scrollTo({ scrollTop: 0 })}
@@ -433,14 +473,14 @@ export function ImageGrid() {
         <CollageDialog files={collageFiles} directory={currentDir} onSavedHere={() => void loadPage()} onClose={() => setCollageFiles(null)} />
       )}
       <LargeImageModal
-        open={showLargeImageModal}
-        path={largeImageIndex != null ? imagePaths[largeImageIndex] : null}
-        onClose={() => setShowLargeImageModal(false)}
-        currentIndex={largeImageIndex != null ? largeImageIndex : undefined}
-        total={totalImageCount ?? undefined}
+        open={viewer !== null}
+        path={viewer ? viewer.paths[viewer.index] : null}
+        onClose={() => setViewer(null)}
+        currentIndex={viewer?.index}
+        total={viewer?.paths.length}
         allowNavigation={true}
-        onPrev={() => setLargeImageIndex((prev) => (prev <= 0 ? imagePaths.length - 1 : prev - 1))}
-        onNext={() => setLargeImageIndex((prev) => (prev >= imagePaths.length - 1 ? 0 : prev + 1))}
+        onPrev={() => stepViewer(-1)}
+        onNext={() => stepViewer(1)}
       />
 
       {pathToDelete != null && (

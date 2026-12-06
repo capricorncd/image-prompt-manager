@@ -7,6 +7,9 @@ import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { BatchRenameButton } from './BatchRenameButton';
 import { LargeImageModal } from './LargeImageModal';
+import { ImageRating } from './ImageRating';
+import { useVisibleImages } from '../lib/image-list';
+import { updateRatingPaths } from '../stores/image-ratings';
 
 function emptyMeta(): SDImageMetadata {
   return {
@@ -62,7 +65,7 @@ function buildPathInDirectory(dirPath: string, fileName: string): string {
 }
 
 export function MetadataPanel() {
-  const imagePaths = useAppStore((s) => s.imagePaths);
+  const imagePaths = useVisibleImages();
   const selectedPath = useAppStore((s) => s.selectedPath);
   const batchMode = useAppStore((s) => s.batchMode);
   const setBatchMode = useAppStore((s) => s.setBatchMode);
@@ -79,7 +82,7 @@ export function MetadataPanel() {
   const [toast, setToast] = useState<string | null>(null);
   const [editableFilename, setEditableFilename] = useState('');
   const [showRawModal, setShowRawModal] = useState(false);
-  const [showLargeImageModal, setShowLargeImageModal] = useState(false);
+  const [viewer, setViewer] = useState<{ file: string; index: number; total: number } | null>(null);
 
   const meta = editedMetadata ?? emptyMeta();
   const orderedBatchSelectedPaths = useMemo(() => {
@@ -135,6 +138,7 @@ export function MetadataPanel() {
           const targetPath = buildPathInDirectory(targetDir, `${nameNoExt}${getExt(sourcePath)}`);
           const result = await api.saveImageWithMetadata(sourcePath, targetPath, metadataToWrite);
           if (result.ok) {
+            updateRatingPaths([{ originalPath: sourcePath, newPath: targetPath }], true);
             successCount += 1;
           } else {
             failedCount += 1;
@@ -179,6 +183,7 @@ export function MetadataPanel() {
       }
       const result = await api.saveImageWithMetadata(selectedPath, target, editedMetadata);
       if (result.ok) {
+        updateRatingPaths([{ originalPath: selectedPath, newPath: target }], true);
         setToast(t('meta.savedAs'));
       } else {
         setError(result.error ?? t('meta.saveFailed'));
@@ -286,6 +291,7 @@ export function MetadataPanel() {
             setRawMetadata(fresh?.tags ?? {});
             const delResult = await window.electronAPI.deleteFile(selectedPath);
             if (!delResult.ok) {
+              updateRatingPaths([{ originalPath: newPath, newPath: selectedPath }], true);
               setError(delResult.error ?? t('meta.originalDeleteFailed'));
               setToast(t('meta.savedButOriginalDeleteFailed'));
             }
@@ -367,7 +373,11 @@ export function MetadataPanel() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowLargeImageModal(true)}
+            onClick={() => {
+              if (!selectedPath) return;
+              const index = imagePaths.indexOf(selectedPath);
+              setViewer({ file: selectedPath, index: Math.max(0, index), total: index < 0 ? 1 : imagePaths.length });
+            }}
             disabled={batchMode || !selectedPath}
             className={cn(
               'flex shrink-0 items-center gap-1.5 rounded border border-zinc-600 bg-zinc-800 px-2 py-1.5 text-xs',
@@ -397,10 +407,11 @@ export function MetadataPanel() {
         </div>
       </div>
       <LargeImageModal
-        open={showLargeImageModal}
-        path={selectedPath}
-        onClose={() => setShowLargeImageModal(false)}
-        title={selectedPath ? getBasename(selectedPath) : undefined}
+        open={viewer !== null}
+        path={viewer?.file ?? null}
+        onClose={() => setViewer(null)}
+        currentIndex={viewer?.index}
+        total={viewer?.total}
       />
       {showRawModal && (
         <div
@@ -436,6 +447,7 @@ export function MetadataPanel() {
         </div>
       )}
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
+        {!batchMode && selectedPath && <ImageRating file={selectedPath} />}
         <div>
           <div className="mb-1 flex items-center justify-between gap-2">
             {batchMode ? (

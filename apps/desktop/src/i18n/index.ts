@@ -2,6 +2,21 @@ export type Locale = 'zh' | 'en' | 'ja';
 
 const messages: Record<Locale, Record<string, string>> = {
   zh: {
+    'grid.search': '搜索文件名',
+    'grid.filteredCount': '{n} / {total} 张',
+    'grid.rating': '图片星级',
+    'grid.ratingFilter': '按星级筛选',
+    'grid.allRatings': '全部星级',
+    'grid.unrated': '未评分',
+    'grid.stars': '{n} 星',
+    'grid.clearRating': '取消评分',
+    'grid.ratingSaveFailed': '评分暂未保存到磁盘。',
+    'grid.sort': '排序',
+    'grid.nameAsc': '名称 ↑',
+    'grid.nameDesc': '名称 ↓',
+    'grid.ratingDesc': '星级 ↓',
+    'grid.ratingAsc': '星级 ↑',
+    'grid.noMatches': '没有匹配的图片',
     'grid.backToTop': '返回顶部',
     'transfer.moveTitle': '将选中的 {n} 张图片移动到此目录？',
     'transfer.copyTitle': '将选中的 {n} 张图片复制到此目录？',
@@ -133,6 +148,21 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   en: {
+    'grid.search': 'Search filenames',
+    'grid.filteredCount': '{n} / {total} images',
+    'grid.rating': 'Image rating',
+    'grid.ratingFilter': 'Filter by rating',
+    'grid.allRatings': 'All ratings',
+    'grid.unrated': 'Unrated',
+    'grid.stars': '{n} ★',
+    'grid.clearRating': 'Clear rating',
+    'grid.ratingSaveFailed': 'The rating could not be saved to disk.',
+    'grid.sort': 'Sort by',
+    'grid.nameAsc': 'Name ↑',
+    'grid.nameDesc': 'Name ↓',
+    'grid.ratingDesc': 'Rating ↓',
+    'grid.ratingAsc': 'Rating ↑',
+    'grid.noMatches': 'No matching images',
     'grid.backToTop': 'Back to top',
     'transfer.moveTitle': 'Move the selected images ({n}) to this folder?',
     'transfer.copyTitle': 'Copy the selected images ({n}) to this folder?',
@@ -264,6 +294,21 @@ const messages: Record<Locale, Record<string, string>> = {
     'meta.model': 'Model',
   },
   ja: {
+    'grid.search': 'ファイル名で検索',
+    'grid.filteredCount': '{n} / {total} 枚',
+    'grid.rating': '画像の評価',
+    'grid.ratingFilter': '評価で絞り込む',
+    'grid.allRatings': 'すべての評価',
+    'grid.unrated': '未評価',
+    'grid.stars': '星 {n}',
+    'grid.clearRating': '評価を解除',
+    'grid.ratingSaveFailed': '評価をディスクに保存できませんでした。',
+    'grid.sort': '並べ替え',
+    'grid.nameAsc': '名前 ↑',
+    'grid.nameDesc': '名前 ↓',
+    'grid.ratingDesc': '評価 ↓',
+    'grid.ratingAsc': '評価 ↑',
+    'grid.noMatches': '一致する画像はありません',
     'grid.backToTop': '先頭に戻る',
     'transfer.moveTitle': '選択した画像 {n} 枚をこのフォルダーに移動しますか？',
     'transfer.copyTitle': '選択した画像 {n} 枚をこのフォルダーにコピーしますか？',
@@ -410,11 +455,12 @@ export function getLocale(): Locale {
 /**
  * 根据当前语言返回文案；支持 {n} 占位符。
  */
-export function t(key: string, params?: { n?: number }): string {
+export function t(key: string, params?: { n?: number; total?: number }): string {
   let text = messages[currentLocale][key] ?? messages.zh[key] ?? key;
   if (params?.n !== undefined) {
     text = text.replace(/\{n\}/g, String(params.n));
   }
+  if (params?.total !== undefined) text = text.replace(/\{total\}/g, String(params.total));
   return text;
 }
 

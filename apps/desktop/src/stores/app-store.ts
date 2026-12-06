@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { SDImageMetadata } from '../types/metadata';
 import type { Locale } from '../i18n';
 import { setLocale as setI18nLocale } from '../i18n';
+import { renameRatedFolder, updateRatingPaths } from './image-ratings';
 
 const LOCALE_KEY = 'image-prompt-manager:locale';
 function getInitialLocale(): Locale {
@@ -61,7 +62,7 @@ interface AppState {
   setLoading: (v: boolean) => void;
   selectImage: (path: string | null, meta: SDImageMetadata | null) => void;
   setBatchMode: (enabled: boolean) => void;
-  toggleBatchSelection: (path: string, extendRange?: boolean) => void;
+  toggleBatchSelection: (path: string, extendRange: boolean, visiblePaths: string[]) => void;
   setBatchSelection: (paths: string[]) => void;
   setRawMetadata: (tags: Record<string, unknown>) => void;
   setEditedMetadata: (meta: SDImageMetadata | null) => void;
@@ -140,6 +141,7 @@ export const useAppStore = create<AppState>((set) => ({
       const to = norm(newPath);
       const idx = s.directoryList.findIndex((d) => norm(d) === from);
       if (idx < 0) return s;
+      renameRatedFolder(originalPath, newPath);
       const next = [...s.directoryList];
       next[idx] = to;
       const currentMatch = s.currentDir ? norm(s.currentDir) === from : false;
@@ -182,7 +184,7 @@ export const useAppStore = create<AppState>((set) => ({
       batchSelectionAnchor: enabled ? s.batchSelectionAnchor : null,
     })),
 
-  toggleBatchSelection: (path, extendRange = false) =>
+  toggleBatchSelection: (path, extendRange, visiblePaths) =>
     set((s) => {
       const norm = (p: string) => p.replace(/\\/g, '/');
       let range = [path];
@@ -190,10 +192,10 @@ export const useAppStore = create<AppState>((set) => ({
       if (extendRange && s.batchSelectionAnchor) {
         const anchorKey = norm(s.batchSelectionAnchor);
         const targetKey = norm(path);
-        const start = s.imagePaths.findIndex((p) => norm(p) === anchorKey);
-        const end = s.imagePaths.findIndex((p) => norm(p) === targetKey);
+        const start = visiblePaths.findIndex((p) => norm(p) === anchorKey);
+        const end = visiblePaths.findIndex((p) => norm(p) === targetKey);
         if (start >= 0 && end >= 0) {
-          range = s.imagePaths.slice(Math.min(start, end), Math.max(start, end) + 1);
+          range = visiblePaths.slice(Math.min(start, end), Math.max(start, end) + 1);
           // 连续 Shift 点击保留同一起点，重复点击终点可切换整段。
           anchor = s.batchSelectionAnchor;
         }
@@ -236,6 +238,7 @@ export const useAppStore = create<AppState>((set) => ({
 
   replaceImagePaths: (changes) =>
     set((s) => {
+      updateRatingPaths(changes);
       const norm = (p: string) => p.replace(/\\/g, '/');
       const names = new Map(changes.map(({ originalPath, newPath }) => [norm(originalPath), newPath]));
       const renamed = (p: string) => names.get(norm(p)) ?? p;

@@ -3,6 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 import type { TransferResult } from '../../shared/image-transfer';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
+import { updateRatingPaths } from '../stores/image-ratings';
 
 interface Props {
   files: string[];
@@ -28,6 +29,9 @@ export function TransferImagesDialog({ files, destination, onDismiss }: Props) {
     setError('');
     try {
       const response = await window.electronAPI.transferImages(files, destination, copy);
+      updateRatingPaths(response.completed.map(originalPath => ({
+        originalPath, newPath: destination.replace(/[/\\]+$/, '') + '/' + basename(originalPath),
+      })), copy);
       if (!copy && response.completed.length) useAppStore.getState().removeImagePaths(response.completed);
       if (response.conflicts.length || response.errors.length) setResult(response);
       else onDismiss();

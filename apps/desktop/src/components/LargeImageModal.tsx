@@ -18,6 +18,7 @@ import {
   rotateSelection,
 } from '../lib/image-crop';
 import type { Crop, Handle, Preset, Size } from '../lib/image-crop';
+import { ImageRating } from './ImageRating';
 
 interface Props {
   open: boolean;
@@ -303,15 +304,18 @@ function ImageEditor({
           >
             {title ?? path.replace(/^.*[/\\]/, '')}
           </h2>
-          <button
-            type="button"
-            className="justify-self-end rounded p-1.5 text-zinc-400 hover:bg-zinc-700"
-            aria-label={t('meta.close')}
-            disabled={busy}
-            onClick={() => leave(onClose)}
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center justify-end gap-1">
+            <ImageRating file={path} />
+            <button
+              type="button"
+              className="rounded p-1.5 text-zinc-400 hover:bg-zinc-700"
+              aria-label={t('meta.close')}
+              disabled={busy}
+              onClick={() => leave(onClose)}
+            >
+              <X size={18} />
+            </button>
+          </div>
         </header>
         <div
           ref={host}
