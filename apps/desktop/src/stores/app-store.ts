@@ -62,7 +62,7 @@ interface AppState {
   setLoading: (v: boolean) => void;
   selectImage: (path: string | null, meta: SDImageMetadata | null) => void;
   setBatchMode: (enabled: boolean) => void;
-  toggleBatchSelection: (path: string, extendRange: boolean, visiblePaths: string[]) => void;
+  selectThumbnail: (path: string, gesture: 'single' | 'toggle' | 'range', visiblePaths: string[]) => void;
   setBatchSelection: (paths: string[]) => void;
   setRawMetadata: (tags: Record<string, unknown>) => void;
   setEditedMetadata: (meta: SDImageMetadata | null) => void;
@@ -181,27 +181,37 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => ({
       batchMode: enabled,
       batchSelectedPaths: enabled ? s.batchSelectedPaths : [],
-      batchSelectionAnchor: enabled ? s.batchSelectionAnchor : null,
+      batchSelectionAnchor: enabled && s.batchMode ? s.batchSelectionAnchor : null,
     })),
 
-  toggleBatchSelection: (path, extendRange, visiblePaths) =>
+  selectThumbnail: (path, gesture, visiblePaths) =>
     set((s) => {
+      const previous = s.batchSelectionAnchor;
+      let selection = s.batchSelectedPaths;
+      if (!s.batchMode) {
+        if (gesture === 'single' || !previous || previous === path || !visiblePaths.includes(previous)) {
+          return { batchSelectionAnchor: path };
+        }
+        selection = [previous];
+      }
+
       const norm = (p: string) => p.replace(/\\/g, '/');
+      const extendRange = gesture === 'range';
       let range = [path];
       let anchor = path;
-      if (extendRange && s.batchSelectionAnchor) {
-        const anchorKey = norm(s.batchSelectionAnchor);
+      if (extendRange && previous) {
+        const anchorKey = norm(previous);
         const targetKey = norm(path);
         const start = visiblePaths.findIndex((p) => norm(p) === anchorKey);
         const end = visiblePaths.findIndex((p) => norm(p) === targetKey);
         if (start >= 0 && end >= 0) {
           range = visiblePaths.slice(Math.min(start, end), Math.max(start, end) + 1);
           // 连续 Shift 点击保留同一起点，重复点击终点可切换整段。
-          anchor = s.batchSelectionAnchor;
+          anchor = previous;
         }
       }
 
-      const selected = new Map(s.batchSelectedPaths.map((p) => [norm(p), p]));
+      const selected = new Map(selection.map((p) => [norm(p), p]));
       const remove = range.every((p) => selected.has(norm(p)));
       for (const p of range) {
         if (remove) selected.delete(norm(p));
@@ -209,6 +219,7 @@ export const useAppStore = create<AppState>((set) => ({
       }
       const paths = [...selected.values()];
       return {
+        batchMode: true,
         batchSelectedPaths: paths,
         batchSelectionAnchor: remove && !extendRange ? paths.at(-1) ?? null : anchor,
         selectedPath: remove && s.selectedPath && !selected.has(norm(s.selectedPath)) ? null : s.selectedPath,

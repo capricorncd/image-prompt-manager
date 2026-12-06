@@ -41,7 +41,8 @@ export function ImageGrid() {
   const setLoading = useAppStore((s) => s.setLoading);
   const selectImage = useAppStore((s) => s.selectImage);
   const setBatchMode = useAppStore((s) => s.setBatchMode);
-  const toggleBatchSelection = useAppStore((s) => s.toggleBatchSelection);
+  const selectThumbnail = useAppStore((s) => s.selectThumbnail);
+  const selectionAnchor = useAppStore((s) => s.batchSelectionAnchor);
   const setBatchSelection = useAppStore((s) => s.setBatchSelection);
   const locale = useAppStore((s) => s.locale);
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
@@ -122,6 +123,7 @@ export function ImageGrid() {
 
   const showMetadata = useCallback(async (path: string | null) => {
     const request = ++metadataRequest.current;
+    const requestedBatchMode = useAppStore.getState().batchMode;
     if (!path) {
       selectImage(null, null);
       setRawMetadata({});
@@ -129,7 +131,7 @@ export function ImageGrid() {
     }
     const isCurrent = () => {
       const state = useAppStore.getState();
-      return request === metadataRequest.current && state.currentDir === currentDir && state.batchMode === batchMode;
+      return request === metadataRequest.current && state.currentDir === currentDir && state.batchMode === requestedBatchMode;
     };
     try {
       const meta = await window.electronAPI.readImageMetadata(path);
@@ -141,21 +143,20 @@ export function ImageGrid() {
     } catch (error) {
       if (isCurrent()) useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
     }
-  }, [batchMode, currentDir, selectImage, setRawMetadata]);
+  }, [currentDir, selectImage, setRawMetadata]);
 
-  const handleSelect = useCallback((path: string, extendRange: boolean) => {
-    if (batchMode) {
-      toggleBatchSelection(path, extendRange, imagePaths);
-      const state = useAppStore.getState();
-      if (!state.batchSelectedPaths.includes(path)) {
-        if (!state.selectedPath || !state.batchSelectedPaths.includes(state.selectedPath)) {
-          void showMetadata(state.batchSelectedPaths[0] ?? null);
-        }
-        return;
+  const handleSelect = useCallback((path: string, keys: Pick<MouseEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>) => {
+    const gesture = keys.shiftKey ? 'range' : (keys.ctrlKey || keys.metaKey) ? 'toggle' : 'single';
+    selectThumbnail(path, gesture, imagePaths);
+    const state = useAppStore.getState();
+    if (state.batchMode && !state.batchSelectedPaths.includes(path)) {
+      if (!state.selectedPath || !state.batchSelectedPaths.includes(state.selectedPath)) {
+        void showMetadata(state.batchSelectedPaths[0] ?? null);
       }
+      return;
     }
     void showMetadata(path);
-  }, [batchMode, imagePaths, toggleBatchSelection, showMetadata]);
+  }, [imagePaths, selectThumbnail, showMetadata]);
 
   function selectAll(checked: boolean) {
     setBatchSelection(checked ? imagePaths : []);
@@ -232,7 +233,7 @@ export function ImageGrid() {
       const path = imagePaths[index];
       if (!path) return <div style={style} />;
       const name = path.replace(/^.*[/\\]/, '');
-      const isSelected = batchMode ? selectedPaths.has(path.replace(/\\/g, '/')) : selectedPath === path;
+      const isSelected = batchMode ? selectedPaths.has(path.replace(/\\/g, '/')) : (selectionAnchor ?? selectedPath) === path;
       return (
         <div
           style={{
@@ -253,17 +254,16 @@ export function ImageGrid() {
               const files = batchMode && isSelected ? orderedSelection : [path];
               e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(files));
             }}
-            onClick={(e) => handleSelect(path, e.shiftKey)}
+            onClick={(e) => handleSelect(path, e)}
             onContextMenu={(e) => showImageMenu(e, path)}
             onKeyDown={(e) => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
-                handleSelect(path, e.shiftKey);
+                handleSelect(path, e);
               }
             }}
             className={cn(
-              'flex flex-1 cursor-pointer flex-col overflow-hidden rounded-lg border-2 bg-zinc-800/80 transition-colors',
-              batchMode && 'select-none',
+              'flex flex-1 cursor-pointer select-none flex-col overflow-hidden rounded-lg border-2 bg-zinc-800/80 transition-colors',
               isSelected
                 ? 'border-emerald-500 ring-1 ring-emerald-500/50'
                 : 'border-transparent hover:border-zinc-600'
@@ -299,7 +299,7 @@ export function ImageGrid() {
                 onClick={(e) => {
                   e.stopPropagation();
                   if (batchMode) {
-                    handleSelect(path, e.shiftKey);
+                    handleSelect(path, e);
                     return;
                   }
                   handleDeleteClick(e, path);
@@ -342,6 +342,7 @@ export function ImageGrid() {
       orderedSelection,
       locale,
       handleSelect,
+      selectionAnchor,
       handleDeleteClick,
       openLargeImage,
       showImageMenu,
