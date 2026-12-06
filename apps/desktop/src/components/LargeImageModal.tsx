@@ -416,7 +416,7 @@ function ImageEditor({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 bg-zinc-950 px-3 pb-1">
+        <div className="flex shrink-0 justify-end bg-zinc-950 px-3 pb-1">
           <button type="button" aria-label={t('grid.revealFile')} title={t('grid.revealFile')}
             onClick={showInFolder}
             className="group grid size-8 place-items-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-emerald-400">
