@@ -19,11 +19,15 @@ export function orientedSize(size: Size, turns: number): Size {
   return turns % 2 ? { width: size.height, height: size.width } : size;
 }
 
-// The toolbar displays height:width, with the long side first in portrait.
+export function presetDimensions(preset: (typeof presets)[number], portrait: boolean): [number, number] {
+  const [long, short] = preset.split(':').map(Number);
+  return portrait ? [short, long] : [long, short];
+}
+
 export function cropRatio(preset: Preset, portrait: boolean): number | null {
   if (preset === 'free') return null;
-  const [long, short] = preset.split(':').map(Number);
-  return portrait ? short / long : long / short;
+  const [width, height] = presetDimensions(preset, portrait);
+  return width / height;
 }
 
 export function largestCrop(size: Size, ratio: number | null): Crop {

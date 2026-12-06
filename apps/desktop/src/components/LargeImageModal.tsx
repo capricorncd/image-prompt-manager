@@ -13,6 +13,7 @@ import {
   largestCrop,
   orientedSize,
   pixelCrop,
+  presetDimensions,
   presets,
   rotateSelection,
 } from '../lib/image-crop';
@@ -418,8 +419,7 @@ function ImageEditor({
             </Tool>
             {divider}
             {(['free', ...presets] as Preset[]).map((p) => {
-              const label =
-                p === 'free' ? t('edit.free') : recipe.portrait ? p : p.split(':').reverse().join(':');
+              const label = p === 'free' ? t('edit.free') : presetDimensions(p, recipe.portrait).join(':');
               return (
                 <Tool
                   key={p}
