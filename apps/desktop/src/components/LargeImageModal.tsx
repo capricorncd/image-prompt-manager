@@ -72,7 +72,12 @@ function Tool({
 
 export function LargeImageModal(props: Props) {
   if (!props.open || !props.path) return null;
-  return <ImageEditor key={props.path} {...props} path={props.path} />;
+  return <OpenImageModal {...props} path={props.path} />;
+}
+
+function OpenImageModal(props: Props & { path: string }) {
+  const [saveMode, setSaveMode] = useState<ImageSaveMode>('recoverable');
+  return <ImageEditor key={props.path} {...props} saveMode={saveMode} onSaveModeChange={setSaveMode} />;
 }
 
 function ImageEditor({
@@ -84,7 +89,9 @@ function ImageEditor({
   currentIndex,
   total,
   onClose,
-}: Props & { path: string }) {
+  saveMode,
+  onSaveModeChange,
+}: Props & { path: string; saveMode: ImageSaveMode; onSaveModeChange: (mode: ImageSaveMode) => void }) {
   const [source, setSource] = useState<{ element: HTMLImageElement; data: EditableImage } | null>(null);
   const [recipe, setRecipe] = useState<ImageRecipe>(() => initial(blank));
   const [baseline, setBaseline] = useState<ImageRecipe>(() => initial(blank));
@@ -115,6 +122,7 @@ function ImageEditor({
   const scale = Math.min(viewport.width / size.width, viewport.height / size.height, 1);
   const nextRecipe = { ...recipe, crop: pixelCrop(recipe.crop, size) };
   const dirty = JSON.stringify(nextRecipe) !== JSON.stringify(baseline);
+  const hasPendingEdits = dirty || Boolean(source?.data.hasUnappliedDraft);
   const transform = imageMatrix(imageSize, recipe);
   const editable = Boolean(source?.data.editable);
 
@@ -159,10 +167,11 @@ function ImageEditor({
     };
   }, [path, loadVersion]);
 
-  function leave(action?: () => void) {
+  function leave(action?: () => void, mode: ImageSaveMode = 'recoverable') {
     if (!action || locked.current) return;
-    if (editable && source && (dirty || source.data.hasUnappliedDraft)) {
-      void commit('recoverable', action);
+    if (editable && hasPendingEdits) {
+      if (mode === 'permanent' && !window.confirm(t('edit.confirmOverwrite') + '\n\n' + (title ?? path))) return;
+      void commit(mode, action);
     } else {
       action();
     }
@@ -174,9 +183,9 @@ function ImageEditor({
       if (e.key === 'Escape') {
         e.preventDefault();
         leave(onClose);
-      } else if (allowNavigation && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      } else if (allowNavigation && count > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
-        leave(e.key === 'ArrowLeft' ? onPrev : onNext);
+        leave(e.key === 'ArrowLeft' ? onPrev : onNext, saveMode);
       }
     }
     window.addEventListener('keydown', keydown);
@@ -448,11 +457,27 @@ function ImageEditor({
           )}
           <button
             type="button"
-            className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-sm text-white disabled:opacity-40"
-            disabled={!editable || busy || (!dirty && !source?.data.recipe)}
-            onClick={() => void commit('permanent')}
+            role="switch"
+            aria-checked={saveMode === 'permanent'}
+            disabled={!editable || busy}
+            onClick={() => onSaveModeChange(saveMode === 'permanent' ? 'recoverable' : 'permanent')}
+            className="inline-flex shrink-0 items-center gap-2 rounded px-1 py-1.5 text-xs text-zinc-300 focus-visible:outline-emerald-400 disabled:opacity-40"
           >
+            <span aria-hidden="true" className={cn(
+              'flex h-4 w-7 items-center rounded-full p-0.5',
+              saveMode === 'permanent' ? 'bg-emerald-600' : 'bg-zinc-600'
+            )}>
+              <span className={cn('size-3 rounded-full bg-white transition-transform', saveMode === 'permanent' && 'translate-x-3')} />
+            </span>
             {t('edit.overwrite')}
+          </button>
+          <button
+            type="button"
+            className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-sm text-white disabled:opacity-40"
+            disabled={!editable || busy || (!hasPendingEdits && !(saveMode === 'permanent' && source?.data.recipe))}
+            onClick={() => void commit(saveMode)}
+          >
+            {t('meta.save')}
           </button>
         </footer>
       </section>
