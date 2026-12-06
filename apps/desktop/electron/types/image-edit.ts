@@ -12,6 +12,7 @@ export interface EditableImage {
   mime: string;
   editable: boolean;
   revision: string;
+  appliedSize: { width: number; height: number } | null;
   recipe: ImageRecipe | null;
   hasUnappliedDraft: boolean;
 }

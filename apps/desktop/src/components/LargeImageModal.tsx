@@ -123,6 +123,7 @@ function ImageEditor({
     ? { width: source.element.naturalWidth, height: source.element.naturalHeight }
     : blank;
   const size = orientedSize(imageSize, recipe.turns);
+  const fileSize = source ? source.data.appliedSize ?? imageSize : null;
   const scale = Math.min(viewport.width / size.width, viewport.height / size.height, 1);
   const nextRecipe = { ...recipe, crop: pixelCrop(recipe.crop, size) };
   const dirty = JSON.stringify(nextRecipe) !== JSON.stringify(baseline);
@@ -416,7 +417,12 @@ function ImageEditor({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 justify-end bg-zinc-950 px-3 pb-1">
+        <div className="flex shrink-0 items-center justify-end bg-zinc-950 px-3 pb-1">
+          {fileSize && (
+            <span className="mr-auto text-xs text-zinc-400 tabular-nums">
+              {fileSize.width} × {fileSize.height} px
+            </span>
+          )}
           <button type="button" aria-label={t('grid.revealFile')} title={t('grid.revealFile')}
             onClick={showInFolder}
             className="group grid size-8 place-items-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-emerald-400">

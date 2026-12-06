@@ -141,6 +141,8 @@ export async function readEditableImage(file: string): Promise<EditableImage> {
       revision,
       mime,
       editable: canEdit(bytes, mime),
+      // With an applied edit, bytes are the original backup and a pending draft can override recipe.
+      appliedSize: entry ? { width: entry.recipe.crop.width, height: entry.recipe.crop.height } : null,
       recipe: draft ?? entry?.recipe ?? null,
       hasUnappliedDraft: draft !== null,
     };
