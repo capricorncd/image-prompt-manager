@@ -44,6 +44,7 @@ interface AppState {
   selectedPath: string | null;
   batchMode: boolean;
   batchSelectedPaths: string[];
+  batchSelectionAnchor: string | null;
   rawMetadata: Record<string, unknown>;
   metadata: SDImageMetadata | null;
   editedMetadata: SDImageMetadata | null;
@@ -60,7 +61,7 @@ interface AppState {
   setLoading: (v: boolean) => void;
   selectImage: (path: string | null, meta: SDImageMetadata | null) => void;
   setBatchMode: (enabled: boolean) => void;
-  toggleBatchSelection: (path: string) => void;
+  toggleBatchSelection: (path: string, extendRange?: boolean) => void;
   setBatchSelection: (paths: string[]) => void;
   setRawMetadata: (tags: Record<string, unknown>) => void;
   setEditedMetadata: (meta: SDImageMetadata | null) => void;
@@ -88,6 +89,7 @@ export const useAppStore = create<AppState>((set) => ({
   selectedPath: null,
   batchMode: false,
   batchSelectedPaths: [],
+  batchSelectionAnchor: null,
   rawMetadata: {},
   metadata: null,
   editedMetadata: null,
@@ -124,6 +126,7 @@ export const useAppStore = create<AppState>((set) => ({
         totalImageCount: nextCurrent === s.currentDir ? s.totalImageCount : null,
         selectedPath: null,
         batchSelectedPaths: [],
+        batchSelectionAnchor: null,
         metadata: null,
         editedMetadata: null,
       };
@@ -155,6 +158,7 @@ export const useAppStore = create<AppState>((set) => ({
       totalImageCount: null,
       selectedPath: null,
       batchSelectedPaths: [],
+      batchSelectionAnchor: null,
       metadata: null,
       editedMetadata: null,
     }),
@@ -176,25 +180,44 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => ({
       batchMode: enabled,
       batchSelectedPaths: enabled ? s.batchSelectedPaths : [],
+      batchSelectionAnchor: enabled ? s.batchSelectionAnchor : null,
     })),
 
-  toggleBatchSelection: (path) =>
+  toggleBatchSelection: (path, extendRange = false) =>
     set((s) => {
       const norm = (p: string) => p.replace(/\\/g, '/');
-      const target = norm(path);
-      const exists = s.batchSelectedPaths.some((p) => norm(p) === target);
-      if (exists) {
-        const nextBatchSelectedPaths = s.batchSelectedPaths.filter((p) => norm(p) !== target);
-        const selectedRemoved = s.selectedPath ? norm(s.selectedPath) === target : false;
-        return {
-          batchSelectedPaths: nextBatchSelectedPaths,
-          selectedPath: selectedRemoved ? null : s.selectedPath,
-        };
+      let range = [path];
+      let anchor = path;
+      if (extendRange && s.batchSelectionAnchor) {
+        const anchorKey = norm(s.batchSelectionAnchor);
+        const targetKey = norm(path);
+        const start = s.imagePaths.findIndex((p) => norm(p) === anchorKey);
+        const end = s.imagePaths.findIndex((p) => norm(p) === targetKey);
+        if (start >= 0 && end >= 0) {
+          range = s.imagePaths.slice(Math.min(start, end), Math.max(start, end) + 1);
+          // 连续 Shift 点击保留同一起点，重复点击终点可切换整段。
+          anchor = s.batchSelectionAnchor;
+        }
       }
-      return { batchSelectedPaths: [...s.batchSelectedPaths, path] };
+
+      const selected = new Map(s.batchSelectedPaths.map((p) => [norm(p), p]));
+      const remove = range.every((p) => selected.has(norm(p)));
+      for (const p of range) {
+        if (remove) selected.delete(norm(p));
+        else selected.set(norm(p), p);
+      }
+      const paths = [...selected.values()];
+      return {
+        batchSelectedPaths: paths,
+        batchSelectionAnchor: remove && !extendRange ? paths.at(-1) ?? null : anchor,
+        selectedPath: remove && s.selectedPath && !selected.has(norm(s.selectedPath)) ? null : s.selectedPath,
+      };
     }),
 
-  setBatchSelection: (paths) => set({ batchSelectedPaths: paths }),
+  setBatchSelection: (paths) => set((s) => ({
+    batchSelectedPaths: paths,
+    batchSelectionAnchor: paths.length ? s.batchSelectionAnchor : null,
+  })),
 
   setEditedMetadata: (meta) => set({ editedMetadata: meta }),
 
@@ -207,6 +230,7 @@ export const useAppStore = create<AppState>((set) => ({
       totalImageCount: null,
       selectedPath: null,
       batchSelectedPaths: [],
+      batchSelectionAnchor: null,
       metadata: null,
       editedMetadata: null,
     }),
@@ -225,6 +249,7 @@ export const useAppStore = create<AppState>((set) => ({
         imagePaths: s.imagePaths.map(renamed),
         selectedPath: s.selectedPath ? renamed(s.selectedPath) : null,
         batchSelectedPaths: s.batchSelectedPaths.map(renamed),
+        batchSelectionAnchor: s.batchSelectionAnchor ? renamed(s.batchSelectionAnchor) : null,
         imageRevisions,
       };
     }),
@@ -241,6 +266,10 @@ export const useAppStore = create<AppState>((set) => ({
         imagePaths: nextPaths,
         selectedPath: wasSelected ? null : s.selectedPath,
         batchSelectedPaths: nextBatchSelectedPaths,
+        batchSelectionAnchor:
+          s.batchSelectionAnchor && norm(s.batchSelectionAnchor) === target
+            ? nextBatchSelectedPaths.at(-1) ?? null
+            : s.batchSelectionAnchor,
         metadata: wasSelected ? null : s.metadata,
         editedMetadata: wasSelected ? null : s.editedMetadata,
         totalImageCount: s.totalImageCount != null ? s.totalImageCount - 1 : null,

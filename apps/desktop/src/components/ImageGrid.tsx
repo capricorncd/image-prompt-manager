@@ -125,19 +125,19 @@ export function ImageGrid() {
     }
   }, [batchMode, currentDir, selectImage, setRawMetadata]);
 
-  const handleSelect = useCallback((path: string) => {
+  const handleSelect = useCallback((path: string, extendRange: boolean) => {
     if (batchMode) {
-      toggleBatchSelection(path);
-      if (selectedPaths.has(path.replace(/\\/g, '/'))) {
-        const remaining = useAppStore.getState().batchSelectedPaths;
-        if (!selectedPath || !remaining.includes(selectedPath)) {
-          void showMetadata(remaining[0] ?? null);
+      toggleBatchSelection(path, extendRange);
+      const state = useAppStore.getState();
+      if (!state.batchSelectedPaths.includes(path)) {
+        if (!state.selectedPath || !state.batchSelectedPaths.includes(state.selectedPath)) {
+          void showMetadata(state.batchSelectedPaths[0] ?? null);
         }
         return;
       }
     }
     void showMetadata(path);
-  }, [batchMode, selectedPaths, selectedPath, toggleBatchSelection, showMetadata]);
+  }, [batchMode, toggleBatchSelection, showMetadata]);
 
   function selectAll(checked: boolean) {
     setBatchSelection(checked ? imagePaths : []);
@@ -223,16 +223,17 @@ export function ImageGrid() {
           <div
             role="button"
             tabIndex={0}
-            onClick={() => handleSelect(path)}
+            onClick={(e) => handleSelect(path, e.shiftKey)}
             onContextMenu={(e) => showImageMenu(e, path)}
             onKeyDown={(e) => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
-                handleSelect(path);
+                handleSelect(path, e.shiftKey);
               }
             }}
             className={cn(
               'flex flex-1 cursor-pointer flex-col overflow-hidden rounded-lg border-2 bg-zinc-800/80 transition-colors',
+              batchMode && 'select-none',
               isSelected
                 ? 'border-emerald-500 ring-1 ring-emerald-500/50'
                 : 'border-transparent hover:border-zinc-600'
@@ -267,7 +268,7 @@ export function ImageGrid() {
                 onClick={(e) => {
                   e.stopPropagation();
                   if (batchMode) {
-                    void handleSelect(path);
+                    handleSelect(path, e.shiftKey);
                     return;
                   }
                   handleDeleteClick(e, path);
