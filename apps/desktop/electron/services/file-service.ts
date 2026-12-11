@@ -1,7 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 import chokidar from 'chokidar';
-import type { FSWatcher } from 'chokidar';
 import { isPathUnderBase } from './path-validator.js';
 
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff']);
@@ -35,24 +34,15 @@ export async function listImageFiles(dirPath: string): Promise<{ entries: string
   return { entries: files, total };
 }
 
-const watchers = new Map<string, FSWatcher>();
-
 /**
- * 使用 chokidar 监听目录变化（不轮询）。同一目录多次调用会复用同一 watcher。
+ * 使用 chokidar 监听目录变化（不轮询）。
  * 变更时通过 onEvent 回调通知（由 IPC 层转发给渲染进程）。
  */
 export function watchDirectory(
   dirPath: string,
   onEvent: (event: 'add' | 'unlink' | 'change', fullPath: string) => void
-): () => void {
-  const key = path.normalize(path.resolve(dirPath));
-  const existing = watchers.get(key);
-  if (existing) {
-    return () => {
-      existing.close();
-      watchers.delete(key);
-    };
-  }
+): () => Promise<void> {
+  const key = path.resolve(dirPath);
   const watcher = chokidar.watch(key, {
     persistent: true,
     ignoreInitial: true,
@@ -62,11 +52,7 @@ export function watchDirectory(
     .on('add', (p) => isImageFile(p) && onEvent('add', p))
     .on('unlink', (p) => isImageFile(p) && onEvent('unlink', p))
     .on('change', (p) => isImageFile(p) && onEvent('change', p));
-  watchers.set(key, watcher);
-  return () => {
-    watcher.close();
-    watchers.delete(key);
-  };
+  return () => watcher.close();
 }
 
 /** 校验 path 是否在 base 下（用于 IPC 前的路径校验） */

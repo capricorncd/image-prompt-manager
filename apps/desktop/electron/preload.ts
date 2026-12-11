@@ -59,8 +59,8 @@ const electronAPI = {
   revealImage(file: string): Promise<void> {
     return ipcRenderer.invoke('fs:revealImage', file);
   },
-  showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, removeLabel: string): Promise<'remove' | null> {
-    return ipcRenderer.invoke('fs:showDirectoryMenu', dir, x, y, openLabel, removeLabel);
+  showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, renameLabel: string, removeLabel: string): Promise<'rename' | 'remove' | null> {
+    return ipcRenderer.invoke('fs:showDirectoryMenu', dir, x, y, openLabel, renameLabel, removeLabel);
   },
   /** 从列表中移除目录并停止监听 */
   removeDirectory(dirPath: string): Promise<void> {

@@ -21,6 +21,8 @@ export function DirectorySidebar() {
   const draggedDirRef = useRef<string | null>(null);
   const [editingDir, setEditingDir] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [renameError, setRenameError] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const editInputRef = useRef<HTMLInputElement | null>(null);
   const directoryList = useAppStore((s) => s.directoryList);
   const currentDir = useAppStore((s) => s.currentDir);
@@ -31,13 +33,12 @@ export function DirectorySidebar() {
   const setCurrentDir = useAppStore((s) => s.setCurrentDir);
   useAppStore((s) => s.locale);
   const resetOnDirChange = useAppStore((s) => s.resetOnDirChange);
-  const clearImages = useAppStore((s) => s.clearImages);
-  const setLoading = useAppStore((s) => s.setLoading);
   const setError = useAppStore((s) => s.setError);
 
   useEffect(() => {
     if (editingDir) {
-      queueMicrotask(() => editInputRef.current?.focus());
+      editInputRef.current?.focus();
+      editInputRef.current?.select();
     }
   }, [editingDir]);
 
@@ -64,8 +65,9 @@ export function DirectorySidebar() {
     const { left, bottom } = e.currentTarget.getBoundingClientRect();
     try {
       const action = await window.electronAPI.showDirectoryMenu(
-        dir, Math.round(left), Math.round(bottom), t('sidebar.openFolder'), t('sidebar.removeFolder')
+        dir, Math.round(left), Math.round(bottom), t('sidebar.openFolder'), t('sidebar.renameFolder'), t('sidebar.removeFolder')
       );
+      if (action === 'rename') handleStartRename(dir);
       if (action === 'remove') {
         await window.electronAPI.removeDirectory(dir);
         removeDirectory(dir);
@@ -77,57 +79,38 @@ export function DirectorySidebar() {
 
   const handleStartRename = useCallback((dir: string) => {
     const base = dir.replace(/^.*[/\\]/, '') || dir;
+    if (renaming) return;
+    setRenameError('');
     setEditingDir(dir);
     setEditName(base);
-  }, []);
+  }, [renaming]);
 
   const handleCancelRename = useCallback(() => {
     setEditingDir(null);
     setEditName('');
   }, []);
 
-  const handleCommitRename = useCallback(async () => {
-    if (!editingDir) return;
-    const newName = editName.trim();
-    if (!newName) {
+  async function handleCommitRename() {
+    if (!editingDir || renaming) return;
+    const name = editName.trim();
+    if (!name || name === editingDir.replace(/^.*[/\\]/, '')) {
       handleCancelRename();
       return;
     }
-    if (!window.electronAPI?.renameDirectory) {
-      handleCancelRename();
-      return;
-    }
-    setLoading(true);
-    setError(null);
+    setRenaming(true);
+    setRenameError('');
     try {
-      const res = await window.electronAPI.renameDirectory(editingDir, newName);
-      if (res.ok && res.newPath) {
-        replaceDirectoryPath(editingDir, res.newPath);
-        // 如果当前目录就是被改名的目录，触发刷新
-        if (currentDir && currentDir.replace(/[/\\]+$/, '') === editingDir.replace(/[/\\]+$/, '')) {
-          clearImages();
-          setCurrentDir(null);
-          queueMicrotask(() => setCurrentDir(res.newPath!));
-        }
-        setEditingDir(null);
-        setEditName('');
-      } else {
-        setError(res.error ?? '重命名失败');
-      }
+      const result = await window.electronAPI.renameDirectory(editingDir, name);
+      if (!result.ok || !result.newPath) throw new Error(result.error || t('sidebar.renameFolder'));
+      replaceDirectoryPath(editingDir, result.newPath);
+      handleCancelRename();
+    } catch (error) {
+      setRenameError(error instanceof Error ? error.message : String(error));
+      editInputRef.current?.focus();
     } finally {
-      setLoading(false);
+      setRenaming(false);
     }
-  }, [
-    editingDir,
-    editName,
-    replaceDirectoryPath,
-    currentDir,
-    clearImages,
-    setCurrentDir,
-    setLoading,
-    setError,
-    handleCancelRename,
-  ]);
+  }
 
   const handleDragOver = (e: React.DragEvent) => {
     // 内部列表排序拖拽：不接管，让列表行自己成为 drop 目标
@@ -307,23 +290,29 @@ export function DirectorySidebar() {
               />
               <Folder className="h-4 w-4 shrink-0" />
               {isEditing ? (
-                <input
-                  ref={editInputRef}
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleCommitRename();
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault();
-                      handleCancelRename();
-                    }
-                  }}
-                  onBlur={handleCancelRename}
-                  className="min-w-0 flex-1 rounded border border-zinc-600 bg-zinc-800/80 px-2 py-1 text-sm text-zinc-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 focus:outline-none"
-                />
+                <div className="min-w-0 flex-1">
+                  <input
+                    aria-label={t('sidebar.renameFolder')}
+                    readOnly={renaming}
+                    ref={editInputRef}
+                    value={editName}
+                    onChange={(e) => { setEditName(e.target.value); setRenameError(''); }}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || renaming) return;
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleCommitRename();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        handleCancelRename();
+                      }
+                    }}
+                    onBlur={() => { if (!renaming) handleCancelRename(); }}
+                    className="w-full rounded border border-zinc-600 bg-zinc-800/80 px-2 py-1 text-sm text-zinc-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 focus:outline-none"
+                  />
+                  {renameError && <p role="alert" className="mt-1 break-words text-xs text-amber-300">{renameError}</p>}
+                </div>
               ) : (
                 <span className="min-w-0 flex-1 truncate">{name}</span>
               )}

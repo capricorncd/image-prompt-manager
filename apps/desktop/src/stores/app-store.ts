@@ -1,3 +1,4 @@
+import { pathAfterFolderRename } from '../../shared/folder-path';
 import { create } from 'zustand';
 import type { SDImageMetadata } from '../types/metadata';
 import type { Locale } from '../i18n';
@@ -136,18 +137,16 @@ export const useAppStore = create<AppState>((set) => ({
 
   replaceDirectoryPath: (originalPath, newPath) =>
     set((s) => {
-      const norm = (p: string) => p.replace(/[/\\]+$/, '');
-      const from = norm(originalPath);
-      const to = norm(newPath);
-      const idx = s.directoryList.findIndex((d) => norm(d) === from);
-      if (idx < 0) return s;
+      const rename = (p: string) => pathAfterFolderRename(p, originalPath, newPath);
       renameRatedFolder(originalPath, newPath);
-      const next = [...s.directoryList];
-      next[idx] = to;
-      const currentMatch = s.currentDir ? norm(s.currentDir) === from : false;
       return {
-        directoryList: next,
-        currentDir: currentMatch ? to : s.currentDir,
+        directoryList: s.directoryList.map(rename),
+        currentDir: s.currentDir && rename(s.currentDir),
+        imagePaths: s.imagePaths.map(rename),
+        selectedPath: s.selectedPath && rename(s.selectedPath),
+        batchSelectedPaths: s.batchSelectedPaths.map(rename),
+        batchSelectionAnchor: s.batchSelectionAnchor && rename(s.batchSelectionAnchor),
+        imageRevisions: Object.fromEntries(Object.entries(s.imageRevisions).map(([p, revision]) => [rename(p), revision])),
       };
     }),
 

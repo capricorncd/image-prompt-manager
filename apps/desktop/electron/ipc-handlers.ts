@@ -1,3 +1,4 @@
+import { pathAfterFolderRename } from '../shared/folder-path.js';
 import { writeCollage } from './services/collage.js';
 import { renameImages } from './services/batch-rename.js';
 import { transferImages } from './services/image-transfer.js';
@@ -18,11 +19,26 @@ import { isImageFile, listImageFiles, listDirectories, watchDirectory, isPathUnd
 import type { SDImageMetadata, PNGMetadata } from './types/metadata.js';
 import { addOpenedRoot, removeOpenedRoot, getOpenedRoots, validatePathUnderRoot } from './shared-state.js';
 
-const unwatchFns = new Map<string, () => void>();
+const unwatchFns = new Map<string, () => Promise<void>>();
 
 function getMainWindow(): BrowserWindow | null {
   const wins = BrowserWindow.getAllWindows();
   return wins.length ? (wins[0] as BrowserWindow) : null;
+}
+
+function startWatching(dir: string) {
+  const win = getMainWindow();
+  if (win && !unwatchFns.has(dir)) {
+    unwatchFns.set(dir, watchDirectory(dir, (event, fullPath) => {
+      win.webContents.send('fs:dir-changed', { event, fullPath });
+    }));
+  }
+}
+
+async function stopWatching(dir: string) {
+  const stop = unwatchFns.get(dir);
+  unwatchFns.delete(dir);
+  await stop?.();
 }
 
 function validateUnderRoot(filePath: string): boolean {
@@ -95,16 +111,7 @@ export function registerIpcHandlers(): void {
     const dir = path.resolve(result.filePaths[0]!);
     addOpenedRoot(dir);
 
-    const mainWin = getMainWindow();
-    if (mainWin) {
-      const key = path.normalize(dir);
-      const existing = unwatchFns.get(key);
-      if (existing) existing();
-      const unwatch = watchDirectory(dir, (event, fullPath) => {
-        mainWin.webContents.send('fs:dir-changed', { event, fullPath });
-      });
-      unwatchFns.set(key, unwatch);
-    }
+    startWatching(dir);
     return dir;
   });
 
@@ -139,24 +146,15 @@ export function registerIpcHandlers(): void {
       return null;
     }
     addOpenedRoot(dir);
-    const mainWin = getMainWindow();
-    if (mainWin) {
-      const key = path.normalize(dir);
-      const existing = unwatchFns.get(key);
-      if (existing) existing();
-      const unwatch = watchDirectory(dir, (event, fullPath) => {
-        mainWin.webContents.send('fs:dir-changed', { event, fullPath });
-      });
-      unwatchFns.set(key, unwatch);
-    }
+    startWatching(dir);
     return dir;
   });
 
-  ipcMain.handle('fs:showDirectoryMenu', async (event, dir: string, x: number, y: number, openLabel: string, removeLabel: string) => {
+  ipcMain.handle('fs:showDirectoryMenu', async (event, dir: string, x: number, y: number, openLabel: string, renameLabel: string, removeLabel: string) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || typeof dir !== 'string') return null;
     const resolved = path.resolve(dir);
-    const action = await chooseMenuItem(win, x, y, [openLabel, removeLabel]);
+    const action = await chooseMenuItem(win, x, y, [openLabel, renameLabel, removeLabel]);
     if (action === 0) {
       if (!getOpenedRoots().some(root => path.relative(root, resolved) === '') || !(await fs.promises.stat(resolved)).isDirectory()) {
         throw new Error('Folder is no longer available');
@@ -164,7 +162,7 @@ export function registerIpcHandlers(): void {
       const error = await shell.openPath(resolved);
       if (error) throw new Error(error);
     }
-    return action === 1 ? 'remove' : null;
+    return action === 1 ? 'rename' : action === 2 ? 'remove' : null;
   });
 
   ipcMain.handle('fs:revealImage', (_, file: string) => revealListedImage(file));
@@ -178,12 +176,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('fs:removeDirectory', async (_, dirPath: string): Promise<void> => {
-    const key = path.normalize(path.resolve(dirPath));
-    const unwatch = unwatchFns.get(key);
-    if (unwatch) {
-      unwatch();
-      unwatchFns.delete(key);
-    }
+    await stopWatching(path.resolve(dirPath));
     removeOpenedRoot(dirPath);
   });
 
@@ -208,30 +201,31 @@ export function registerIpcHandlers(): void {
           return { ok: false, error: '名称不能包含路径分隔符' };
         }
         const parent = path.dirname(resolvedOld);
-        const resolvedNew = path.join(parent, trimmed);
-        if (path.resolve(resolvedNew) === resolvedOld) return { ok: true, newPath: resolvedOld };
-        if (fs.existsSync(resolvedNew)) return { ok: false, error: '目标已存在' };
-
-        await fs.promises.rename(resolvedOld, resolvedNew);
-
-        // 更新 watcher：停止旧目录监听，启动新目录监听
-        const mainWin = getMainWindow();
-        const oldKey = path.normalize(resolvedOld);
-        const unwatch = unwatchFns.get(oldKey);
-        if (unwatch) {
-          unwatch();
-          unwatchFns.delete(oldKey);
+        if (parent === resolvedOld || trimmed === '.' || trimmed === '..') return { ok: false, error: '无效目录名称' };
+        if (process.platform === 'win32' && (/[<>:"|?*\x00-\x1f]|\.$/.test(trimmed) ||
+          /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(trimmed))) {
+          return { ok: false, error: '无效目录名称' };
         }
-        removeOpenedRoot(resolvedOld);
-        addOpenedRoot(resolvedNew);
-        if (mainWin) {
-          const newKey = path.normalize(resolvedNew);
-          const existing = unwatchFns.get(newKey);
-          if (existing) existing();
-          const unwatchNew = watchDirectory(resolvedNew, (event, fullPath) => {
-            mainWin.webContents.send('fs:dir-changed', { event, fullPath });
-          });
-          unwatchFns.set(newKey, unwatchNew);
+        const resolvedNew = path.join(parent, trimmed);
+        if (resolvedNew === resolvedOld) return { ok: true, newPath: resolvedOld };
+        const siblings = await fs.promises.readdir(parent);
+        if (siblings.includes(trimmed) || (path.relative(resolvedOld, resolvedNew) !== '' && fs.existsSync(resolvedNew))) {
+          return { ok: false, error: '目标已存在' };
+        }
+        const affected = roots.map(oldPath => ({
+          oldPath, newPath: pathAfterFolderRename(oldPath, resolvedOld, resolvedNew),
+        })).filter(pair => pair.oldPath !== pair.newPath);
+        await Promise.all(affected.map(({ oldPath }) => stopWatching(oldPath)));
+        try {
+          await fs.promises.rename(resolvedOld, resolvedNew);
+        } catch (error) {
+          affected.forEach(({ oldPath }) => startWatching(oldPath));
+          throw error;
+        }
+        for (const { oldPath, newPath } of affected) {
+          removeOpenedRoot(oldPath);
+          addOpenedRoot(newPath);
+          startWatching(newPath);
         }
         return { ok: true, newPath: resolvedNew };
       } catch (e) {
@@ -432,7 +426,6 @@ export function setupAppMenu(): void {
 }
 
 export async function onAppQuit(): Promise<void> {
-  unwatchFns.forEach((fn) => fn());
-  unwatchFns.clear();
+  await Promise.all([...unwatchFns.keys()].map(stopWatching));
   await endExifTool();
 }

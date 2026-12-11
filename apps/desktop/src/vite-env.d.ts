@@ -22,7 +22,7 @@ declare global {
       listImages(dirPath: string): Promise<{ entries: string[]; total: number }>;
       listDirs(dirPath: string): Promise<string[]>;
       showImageMenu(file: string, x: number, y: number, previewLabel: string, revealLabel: string): Promise<'preview' | null>;
-      showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, removeLabel: string): Promise<'remove' | null>;
+      showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, renameLabel: string, removeLabel: string): Promise<'rename' | 'remove' | null>;
       removeDirectory(dirPath: string): Promise<void>;
       renameDirectory(
         dirPath: string,
