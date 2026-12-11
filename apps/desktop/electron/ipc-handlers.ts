@@ -3,7 +3,7 @@ import { renameImages } from './services/batch-rename.js';
 import { transferImages } from './services/image-transfer.js';
 import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
-import { readEditableImage, saveEditedImage, restoreEditedImage } from './services/image-edit.js';
+import { hasEditHistory, historyDir, readEditableImage, saveEditedImage, restoreEditedImage, withImageLock } from './services/image-edit.js';
 import type { ImageRecipe, ImageSaveMode } from './types/image-edit.js';
 import { revealFile } from './services/reveal-file.js';
 import path from 'path';
@@ -265,16 +265,23 @@ export function registerIpcHandlers(): void {
     }
   });
 
-  ipcMain.handle('fs:deleteFile', async (_, filePath: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!validateUnderRoot(filePath)) {
-      return { ok: false, error: '路径不在当前工作目录内' };
-    }
+  ipcMain.handle('image:has-edit-history', (_, file: string) => hasEditHistory(listedImagePath(file)));
+
+  ipcMain.handle('fs:deleteFile', async (_, filePath: string, includeHistory = false) => {
+    let historyTrashed = false;
     try {
-      const resolved = path.resolve(filePath);
-      await shell.trashItem(resolved);
+      const resolved = listedImagePath(filePath);
+      await withImageLock(resolved, async () => {
+        if (!(await fs.promises.lstat(resolved)).isFile()) throw new Error('Expected an image file');
+        if (includeHistory === true && await hasEditHistory(resolved)) {
+          await shell.trashItem(historyDir(resolved));
+          historyTrashed = true;
+        }
+        await shell.trashItem(resolved);
+      });
       return { ok: true };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      return { ok: false, historyTrashed, error: e instanceof Error ? e.message : String(e) };
     }
   });
 

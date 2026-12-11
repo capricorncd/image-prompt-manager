@@ -78,8 +78,11 @@ const electronAPI = {
     }>;
   },
   /** 删除文件（仅限当前工作目录内） */
-  deleteFile(filePath: string): Promise<{ ok: boolean; error?: string }> {
-    return ipcRenderer.invoke('fs:deleteFile', filePath) as Promise<{ ok: boolean; error?: string }>;
+  hasEditHistory(filePath: string): Promise<boolean> {
+    return ipcRenderer.invoke('image:has-edit-history', filePath);
+  },
+  deleteFile(filePath: string, includeHistory = false): Promise<{ ok: boolean; historyTrashed?: boolean; error?: string }> {
+    return ipcRenderer.invoke('fs:deleteFile', filePath, includeHistory);
   },
   /** 由主进程构建默认保存路径（与 originalPath 同目录、同后缀），保证路径格式正确 */
   buildSavePath(originalPath: string, nameNoExt: string): Promise<string> {

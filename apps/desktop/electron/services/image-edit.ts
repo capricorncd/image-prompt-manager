@@ -51,6 +51,23 @@ function mimeOf(file: string) {
   return formats[path.extname(file).toLowerCase()] ?? '';
 }
 
+export async function hasHistoryDirectory(file: string): Promise<boolean> {
+  const dir = historyDir(file);
+  try {
+    for (const folder of [path.dirname(dir), dir]) {
+      if (!(await fs.lstat(folder)).isDirectory()) throw new Error('Invalid image history folder: ' + folder);
+    }
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+export async function hasEditHistory(file: string): Promise<boolean> {
+  return await hasHistoryDirectory(file) && (await fs.readdir(historyDir(file))).length > 0;
+}
+
 function webpChunks(bytes: Buffer) {
   const output: { type: string; data: Buffer }[] = [];
   if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP')

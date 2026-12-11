@@ -28,7 +28,8 @@ declare global {
         dirPath: string,
         newName: string
       ): Promise<{ ok: boolean; newPath?: string; error?: string }>;
-      deleteFile(filePath: string): Promise<{ ok: boolean; error?: string }>;
+      hasEditHistory(filePath: string): Promise<boolean>;
+      deleteFile(filePath: string, includeHistory?: boolean): Promise<{ ok: boolean; historyTrashed?: boolean; error?: string }>;
       buildSavePath(originalPath: string, nameNoExt: string): Promise<string>;
       showSaveDialogWithSuggestedName(originalPath: string, nameNoExt: string): Promise<string | null>;
       showSaveDialog(defaultPath: string): Promise<string | null>;

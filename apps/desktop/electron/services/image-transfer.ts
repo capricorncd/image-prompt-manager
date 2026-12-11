@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import type { TransferResult } from '../../shared/image-transfer.js';
 import { isImageFile } from './file-service.js';
-import { historyDir, withImageLock } from './image-edit.js';
+import { hasHistoryDirectory, historyDir, withImageLock } from './image-edit.js';
 
 const exclusiveCopy = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
 const pathKey = (file: string) => process.platform === 'win32' ? file.toLowerCase() : file;
@@ -18,21 +18,10 @@ async function statIfPresent(file: string) {
   }
 }
 
-async function hasHistory(file: string) {
-  const dir = historyDir(file);
-  const parent = await statIfPresent(path.dirname(dir));
-  if (!parent) return false;
-  if (!parent.isDirectory()) throw new Error('Invalid image history folder: ' + path.dirname(dir));
-  const history = await statIfPresent(dir);
-  if (!history) return false;
-  if (!history.isDirectory()) throw new Error('Invalid image history: ' + dir);
-  return true;
-}
-
 async function transferOne(file: string, target: string, copy: boolean, result: TransferResult, original: string) {
   const before = await fs.lstat(file);
   if (!before.isFile()) throw new Error('Expected a regular image file: ' + file);
-  if (await statIfPresent(target) || await hasHistory(target)) {
+  if (await statIfPresent(target) || await hasHistoryDirectory(target)) {
     result.conflicts.push(original);
     return;
   }
@@ -42,7 +31,7 @@ async function transferOne(file: string, target: string, copy: boolean, result: 
   let createdHistory = false;
   let createdImage = false;
   try {
-    if (await hasHistory(file)) {
+    if (await hasHistoryDirectory(file)) {
       await fs.mkdir(path.dirname(toHistory), { recursive: true });
       await fs.mkdir(toHistory);
       createdHistory = true;

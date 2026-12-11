@@ -5,6 +5,7 @@ import { ArrowUpToLine, CheckSquare, LayoutGrid, Maximize2, RefreshCw, Square, X
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
+import { DeleteImageDialog } from './DeleteImageDialog';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
 import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
@@ -59,7 +60,6 @@ export function ImageGrid() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 800, height: 560 });
   const [pathToDelete, setPathToDelete] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [viewer, setViewer] = useState<{ paths: string[]; index: number } | null>(null);
   const [collageFiles, setCollageFiles] = useState<string[] | null>(null);
 
@@ -201,29 +201,6 @@ export function ImageGrid() {
       useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
     }
   }, [openLargeImage]);
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!pathToDelete || !window.electronAPI?.deleteFile) return;
-    setDeleting(true);
-    try {
-      const result = await window.electronAPI.deleteFile(pathToDelete);
-      if (result.ok) {
-        updateRatingPaths([{ originalPath: pathToDelete }]);
-        removeImagePaths([pathToDelete]);
-        setPathToDelete(null);
-      } else {
-        window.alert(result.error ?? t('grid.deleteFailed'));
-      }
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : t('grid.deleteFailed'));
-    } finally {
-      setDeleting(false);
-    }
-  }, [pathToDelete, removeImagePaths]);
-
-  const handleCancelDelete = useCallback(() => {
-    if (!deleting) setPathToDelete(null);
-  }, [deleting]);
 
   const { width: gridWidth, height: gridHeight } = size;
   const widthForColumns = Math.max(1, gridWidth - SCROLLBAR_WIDTH - GAP);
@@ -490,50 +467,14 @@ export function ImageGrid() {
         onNext={() => stepViewer(1)}
       />
 
-      {pathToDelete != null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={handleCancelDelete}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-confirm-title"
-        >
-          <div
-            className="w-full max-w-sm rounded-lg border border-zinc-600 bg-zinc-900 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2
-              id="delete-confirm-title"
-              className="border-b border-zinc-700 p-4 text-sm font-medium text-zinc-200"
-            >
-              {t('grid.deleteImage')}
-            </h2>
-            <section className="p-4">
-              <p className="mt-2 text-sm text-zinc-400">{t('grid.deleteConfirm')}</p>
-              <p className="mt-1 text-xs text-zinc-500" title={pathToDelete}>
-                {pathToDelete.replace(/^.*[/\\]/, '')}
-              </p>
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handleCancelDelete}
-                  disabled={deleting}
-                  className="cursor-pointer rounded px-3 py-1.5 text-sm text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200 disabled:opacity-50"
-                >
-                  {t('grid.cancel')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDelete}
-                  disabled={deleting}
-                  className="cursor-pointer rounded bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-500 disabled:opacity-50"
-                >
-                  {deleting ? t('grid.deleting') : t('grid.confirmDelete')}
-                </button>
-              </div>
-            </section>
-          </div>
-        </div>
+      {pathToDelete && (
+        <DeleteImageDialog key={pathToDelete} file={pathToDelete} onClose={() => setPathToDelete(null)}
+          onDeleted={file => {
+            updateRatingPaths([{ originalPath: file }]);
+            removeImagePaths([file]);
+            setPathToDelete(null);
+          }}
+        />
       )}
     </main>
   );
