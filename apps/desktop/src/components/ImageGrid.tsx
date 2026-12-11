@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
-import { FixedSizeGrid as Grid } from 'react-window';
+import { FixedSizeGrid as Grid, type GridChildComponentProps } from 'react-window';
 import { ArrowUpToLine, CheckSquare, LayoutGrid, Maximize2, RefreshCw, Square, X } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
@@ -23,6 +23,11 @@ interface CellProps {
   columnIndex: number;
   rowIndex: number;
   style: React.CSSProperties;
+}
+
+// Keep visible image elements mounted when selection or metadata changes.
+function ImageCell({ data: renderCell, columnIndex, rowIndex, style }: GridChildComponentProps<(props: CellProps) => React.ReactElement>) {
+  return renderCell({ columnIndex, rowIndex, style });
 }
 
 export function ImageGrid() {
@@ -227,7 +232,7 @@ export function ImageGrid() {
   const rowHeight = columnWidth + GAP + CAPTION_HEIGHT;
   const rowCount = Math.ceil(imagePaths.length / columnCount) || 1;
 
-  const Cell = useCallback(
+  const renderCell = useCallback(
     ({ columnIndex, rowIndex, style }: CellProps) => {
       const index = rowIndex * columnCount + columnIndex;
       const path = imagePaths[index];
@@ -446,6 +451,7 @@ export function ImageGrid() {
           ref={gridRef}
           className="image-grid-scroll"
           innerElementType={GridContent}
+          itemData={renderCell}
           onScroll={({ scrollTop }) => setScrolled(scrollTop > 0)}
           columnCount={columnCount}
           columnWidth={columnWidth}
@@ -456,7 +462,7 @@ export function ImageGrid() {
           overscanRowCount={3}
           style={{ overflowX: 'hidden', overflowY: 'scroll' }}
         >
-          {Cell}
+          {ImageCell}
         </Grid>
         {!loading && !imagePaths.length && (query.trim() || rating !== null) && (
           <p className="pointer-events-none absolute inset-x-3 top-8 text-center text-sm text-zinc-500">{t('grid.noMatches')}</p>

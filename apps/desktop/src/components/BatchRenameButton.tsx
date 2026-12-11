@@ -10,6 +10,7 @@ interface BatchRenameButtonProps {
 
 export function BatchRenameButton({ hasSelection, saving, onRename }: BatchRenameButtonProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const prefixInput = useRef<HTMLInputElement>(null);
   const [prefix, setPrefix] = useState('');
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
@@ -25,6 +26,7 @@ export function BatchRenameButton({ hasSelection, saving, onRename }: BatchRenam
       dialog.current?.close();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      prefixInput.current?.focus();
     } finally {
       setRunning(false);
     }
@@ -38,7 +40,10 @@ export function BatchRenameButton({ hasSelection, saving, onRename }: BatchRenam
         disabled={!hasSelection || saving}
         title={hasSelection ? undefined : t('meta.selectBatchFirst')}
         className="text-xs font-medium text-emerald-400 hover:underline disabled:text-zinc-500 disabled:no-underline"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          dialog.current?.showModal();
+          prefixInput.current?.focus();
+        }}
       >
         {t('meta.batchNaming')}
       </button>
@@ -55,12 +60,12 @@ export function BatchRenameButton({ hasSelection, saving, onRename }: BatchRenam
             {t('meta.batchFilenamePrefix')}
           </label>
           <input
+            ref={prefixInput}
             id="batch-rename-prefix"
             type="text"
-            autoFocus
             autoComplete="off"
             value={prefix}
-            disabled={running}
+            readOnly={running}
             onChange={(e) => { setPrefix(e.target.value); setError(''); }}
             className="w-full rounded border border-zinc-600 bg-zinc-800 px-2 py-1.5 text-sm focus:border-emerald-500 focus:outline-none"
           />
