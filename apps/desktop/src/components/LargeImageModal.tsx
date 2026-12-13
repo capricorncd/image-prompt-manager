@@ -36,6 +36,7 @@ interface Props {
   onNext?: () => void;
 }
 
+const cropOptions: readonly Preset[] = ['free', ...presets];
 const blank: Size = { width: 1, height: 1 };
 function initial(size: Size, saved?: ImageRecipe | null): ImageRecipe {
   // Recoverable edits are decoded from the original backup. The crop has the displayed output dimensions.
@@ -223,9 +224,13 @@ function ImageEditor({
         leave(onClose);
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
-        const portrait = e.key === 'ArrowUp';
-        if (editable && !locked.current && !dragging && portrait !== recipe.portrait) {
-          choose(recipe.preset as Preset, portrait);
+        if (!editable || locked.current || dragging || e.repeat) return;
+        const preset = recipe.preset as Preset;
+        if (e.key === 'ArrowUp') {
+          choose(preset, !recipe.portrait);
+        } else {
+          const next = (cropOptions.indexOf(preset) + 1) % cropOptions.length;
+          choose(cropOptions[next], recipe.portrait);
         }
       } else if (allowNavigation && count > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
@@ -238,8 +243,9 @@ function ImageEditor({
 
   function choose(preset: Preset, portrait: boolean) {
     const ratio = cropRatio(preset, portrait);
+    const keepSquare = preset === '1:1' && recipe.preset === preset && portrait !== recipe.portrait;
     setMessage('');
-    setRecipe({ ...recipe, preset, portrait, crop: ratio ? largestCrop(size, ratio) : recipe.crop });
+    setRecipe({ ...recipe, preset, portrait, crop: ratio && !keepSquare ? largestCrop(size, ratio) : recipe.crop });
   }
   function flip() {
     setMessage('');
@@ -498,7 +504,7 @@ function ImageEditor({
               <RectangleHorizontal size={18} />
             </Tool>
             {divider}
-            {(['free', ...presets] as Preset[]).map((p) => {
+            {cropOptions.map((p) => {
               const label = p === 'free' ? t('edit.free') : presetDimensions(p, recipe.portrait).join(':');
               return (
                 <Tool
