@@ -1,16 +1,18 @@
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid, type GridChildComponentProps } from 'react-window';
-import { ArrowUpToLine, CheckSquare, LayoutGrid, Maximize2, RefreshCw, Square, X } from 'lucide-react';
+import { ArrowUpToLine, CheckSquare, FolderOpen, LayoutGrid, Maximize2, RefreshCw, Square, Trash2 } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
+import { ActionMenu, type MenuTarget } from './ActionMenu';
+import { useFileActions } from './useFileActions';
 import { DeleteImageDialog } from './DeleteImageDialog';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
 import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
 import { useListFilters, useVisibleImages, type ImageSort } from '../lib/image-list';
-import { stars, updateRatingPaths } from '../stores/image-ratings';
+import { stars } from '../stores/image-ratings';
 
 const GAP = 8;
 const MIN_CELL_SIZE = 100;
@@ -52,7 +54,8 @@ export function ImageGrid() {
   const setBatchSelection = useAppStore((s) => s.setBatchSelection);
   const locale = useAppStore((s) => s.locale);
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
-  const removeImagePaths = useAppStore((s) => s.removeImagePaths);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const { run, notice } = useFileActions();
   const metadataRequest = useRef(0);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
@@ -172,11 +175,6 @@ export function ImageGrid() {
     }
   }
 
-  const handleDeleteClick = useCallback((e: React.MouseEvent, path: string) => {
-    e.stopPropagation();
-    setPathToDelete(path);
-  }, []);
-
   const openLargeImage = useCallback((file: string) => {
     const index = imagePaths.indexOf(file);
     // Keep browsing this result set while ratings are being edited in the viewer.
@@ -189,18 +187,13 @@ export function ImageGrid() {
     });
   }
 
-  const showImageMenu = useCallback(async (e: React.MouseEvent, file: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      const action = await window.electronAPI.showImageMenu(
-        file, e.clientX, e.clientY, t('meta.viewLarge'), t('grid.revealFile')
-      );
-      if (action === 'preview') openLargeImage(file);
-    } catch (error) {
-      useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
-    }
-  }, [openLargeImage]);
+  function advanceAfterDelete(file: string) {
+    setViewer(current => {
+      if (!current) return null;
+      const paths = current.paths.filter(path => path !== file);
+      return paths.length ? { paths, index: Math.min(current.index, paths.length - 1) } : null;
+    });
+  }
 
   const { width: gridWidth, height: gridHeight } = size;
   const widthForColumns = Math.max(1, gridWidth - SCROLLBAR_WIDTH - GAP);
@@ -237,7 +230,10 @@ export function ImageGrid() {
               e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(files));
             }}
             onClick={(e) => handleSelect(path, e)}
-            onContextMenu={(e) => showImageMenu(e, path)}
+            onContextMenu={e => {
+              e.preventDefault();
+              setMenu({ trigger: e.currentTarget, path, point: { x: e.clientX, y: e.clientY } });
+            }}
             onKeyDown={(e) => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
@@ -264,33 +260,14 @@ export function ImageGrid() {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  openLargeImage(path);
+                  if (batchMode) handleSelect(path, e);
+                  else setPathToDelete(path);
                 }}
                 className={cn(
-                  'absolute top-1 left-1 flex h-6 w-6 items-center justify-center rounded bg-zinc-800/90 text-zinc-400',
-                  'opacity-0 transition-opacity group-hover:opacity-100',
-                  'hover:bg-zinc-700 hover:text-zinc-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none'
-                )}
-                title={t('meta.viewLarge')}
-                aria-label={t('meta.viewLarge')}
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (batchMode) {
-                    handleSelect(path, e);
-                    return;
-                  }
-                  handleDeleteClick(e, path);
-                }}
-                className={cn(
-                  'absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded bg-zinc-800/90 focus:ring-2 focus:outline-none',
+                  'absolute top-1 left-1 flex h-6 w-6 items-center justify-center rounded bg-zinc-800/90 focus:ring-2 focus:outline-none',
                   batchMode
                     ? 'text-zinc-100 hover:bg-zinc-700 focus:ring-emerald-500'
-                    : 'text-zinc-400 hover:bg-red-600/90 hover:text-white focus:ring-red-500'
+                    : 'text-red-400 hover:bg-red-600/90 hover:text-white focus:ring-red-500'
                 )}
                 title={batchMode ? t('grid.selectImage') : t('grid.deleteImage')}
                 aria-label={batchMode ? t('grid.selectImage') + ' · ' + name : t('sidebar.remove')}
@@ -303,8 +280,24 @@ export function ImageGrid() {
                     <Square className="h-3.5 w-3.5" />
                   )
                 ) : (
-                  <X className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openLargeImage(path);
+                }}
+                className={cn(
+                  'absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded bg-zinc-800/90 text-zinc-400',
+                  'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100',
+                  'hover:bg-zinc-700 hover:text-zinc-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none'
+                )}
+                title={t('meta.viewLarge')}
+                aria-label={t('meta.viewLarge')}
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
               </button>
             </div>
             <span className="truncate px-1 pb-1 text-center text-xs text-zinc-400" title={name}>
@@ -325,9 +318,7 @@ export function ImageGrid() {
       locale,
       handleSelect,
       selectionAnchor,
-      handleDeleteClick,
       openLargeImage,
-      showImageMenu,
     ]
   );
 
@@ -453,6 +444,13 @@ export function ImageGrid() {
         )}
       </div>
 
+      {menu && (
+        <ActionMenu target={menu} onDismiss={setMenu} actions={[
+          { label: t('meta.viewLarge'), icon: Maximize2, onSelect: () => openLargeImage(menu.path) },
+          { label: t('grid.revealFile'), icon: FolderOpen, onSelect: () => run(() => window.electronAPI.revealImage(menu.path)) },
+        ]} />
+      )}
+      {notice}
       {collageFiles && (
         <CollageDialog files={collageFiles} directory={currentDir} onSavedHere={() => void loadPage()} onClose={() => setCollageFiles(null)} />
       )}
@@ -460,6 +458,7 @@ export function ImageGrid() {
         open={viewer !== null}
         path={viewer ? viewer.paths[viewer.index] : null}
         onClose={() => setViewer(null)}
+        onDeleted={advanceAfterDelete}
         currentIndex={viewer?.index}
         total={viewer?.paths.length}
         allowNavigation={true}
@@ -469,11 +468,7 @@ export function ImageGrid() {
 
       {pathToDelete && (
         <DeleteImageDialog key={pathToDelete} file={pathToDelete} onClose={() => setPathToDelete(null)}
-          onDeleted={file => {
-            updateRatingPaths([{ originalPath: file }]);
-            removeImagePaths([file]);
-            setPathToDelete(null);
-          }}
+          onDeleted={() => setPathToDelete(null)}
         />
       )}
     </main>

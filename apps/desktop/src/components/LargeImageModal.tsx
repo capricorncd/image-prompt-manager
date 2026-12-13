@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { FlipHorizontal2, Folder, FolderOpen, RectangleHorizontal, RectangleVertical, RotateCcwSquare, X } from 'lucide-react';
+import { Copy, FlipHorizontal2, Folder, FolderOpen, RectangleHorizontal, RectangleVertical, RotateCcwSquare, Trash2, X } from 'lucide-react';
 import type { EditableImage, ImageRecipe, ImageSaveMode } from '../../electron/types/image-edit';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
@@ -18,12 +18,15 @@ import {
   rotateSelection,
 } from '../lib/image-crop';
 import type { Crop, Handle, Preset, Size } from '../lib/image-crop';
+import { DeleteImageDialog } from './DeleteImageDialog';
+import { useFileActions } from './useFileActions';
 import { ImageRating } from './ImageRating';
 
 interface Props {
   open: boolean;
   path: string | null;
   onClose: () => void;
+  onDeleted?: (file: string) => void;
   title?: string;
   allowNavigation?: boolean;
   currentIndex?: number;
@@ -93,6 +96,7 @@ function ImageEditor({
   currentIndex,
   total,
   onClose,
+  onDeleted,
   saveMode,
   onSaveModeChange,
 }: Props & { path: string; saveMode: ImageSaveMode; onSaveModeChange: (mode: ImageSaveMode) => void }) {
@@ -100,6 +104,8 @@ function ImageEditor({
   const [recipe, setRecipe] = useState<ImageRecipe>(() => initial(blank));
   const [baseline, setBaseline] = useState<ImageRecipe>(() => initial(blank));
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { copyPath, run, notice } = useFileActions();
   const [loadVersion, setLoadVersion] = useState(0);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
@@ -184,7 +190,7 @@ function ImageEditor({
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (confirmDelete || e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         leave(onClose);
@@ -196,14 +202,6 @@ function ImageEditor({
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   });
-
-  async function showInFolder() {
-    try {
-      await window.electronAPI.revealImage(path);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  }
 
   function choose(preset: Preset, portrait: boolean) {
     const ratio = cropRatio(preset, portrait);
@@ -424,10 +422,20 @@ function ImageEditor({
             </span>
           )}
           <button type="button" aria-label={t('grid.revealFile')} title={t('grid.revealFile')}
-            onClick={showInFolder}
+            onClick={() => run(() => window.electronAPI.revealImage(path))}
             className="group grid size-8 place-items-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-emerald-400">
             <Folder size={18} aria-hidden="true" className="group-hover:hidden" />
             <FolderOpen size={18} aria-hidden="true" className="hidden group-hover:block" />
+          </button>
+          <button type="button" aria-label={t('file.copyPath')} title={t('file.copyPath')}
+            onClick={() => copyPath(path)}
+            className="grid size-8 place-items-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-emerald-400">
+            <Copy size={18} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label={t('grid.deleteImage')} title={t('grid.deleteImage')}
+            disabled={busy} onClick={() => setConfirmDelete(true)}
+            className="grid size-8 place-items-center rounded text-red-400 hover:bg-red-950 hover:text-red-300 focus-visible:outline-red-400 disabled:opacity-40">
+            <Trash2 size={18} aria-hidden="true" />
           </button>
         </div>
         <footer className="flex shrink-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
@@ -506,6 +514,11 @@ function ImageEditor({
             {t('meta.save')}
           </button>
         </footer>
+        {notice}
+        {confirmDelete && (
+          <DeleteImageDialog file={path} unsavedEdits={editable && hasPendingEdits}
+            onClose={() => setConfirmDelete(false)} onDeleted={onDeleted ?? onClose} />
+        )}
       </section>
     </div>
   );

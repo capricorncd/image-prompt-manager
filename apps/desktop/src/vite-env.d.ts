@@ -21,8 +21,8 @@ declare global {
       addDirectoryByPath(dirPath: string): Promise<string | null>;
       listImages(dirPath: string): Promise<{ entries: string[]; total: number }>;
       listDirs(dirPath: string): Promise<string[]>;
-      showImageMenu(file: string, x: number, y: number, previewLabel: string, revealLabel: string): Promise<'preview' | null>;
-      showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, renameLabel: string, removeLabel: string): Promise<'rename' | 'remove' | null>;
+      openListedFolder: import('../electron/ipc-types').IpcInvokeMap['fs:openListedFolder'];
+      copyPath: import('../electron/ipc-types').IpcInvokeMap['fs:copyPath'];
       removeDirectory(dirPath: string): Promise<void>;
       renameDirectory(
         dirPath: string,

@@ -2,7 +2,7 @@ import { pathAfterFolderRename } from '../shared/folder-path.js';
 import { writeCollage } from './services/collage.js';
 import { renameImages } from './services/batch-rename.js';
 import { transferImages } from './services/image-transfer.js';
-import { BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
 import { hasEditHistory, historyDir, readEditableImage, saveEditedImage, restoreEditedImage, withImageLock } from './services/image-edit.js';
 import type { ImageRecipe, ImageSaveMode } from './types/image-edit.js';
@@ -60,11 +60,8 @@ async function revealListedImage(file: string): Promise<void> {
   await revealFile(target);
 }
 
-function chooseMenuItem(win: BrowserWindow, x: number, y: number, labels: string[]) {
-  return new Promise<number | null>(resolve => {
-    const menu = Menu.buildFromTemplate(labels.map((label, index) => ({ label, click: () => resolve(index) })));
-    menu.popup({ window: win, x, y, callback: () => setImmediate(() => resolve(null)) });
-  });
+function isListedFolder(dir: string) {
+  return typeof dir === 'string' && path.isAbsolute(dir) && getOpenedRoots().some(root => path.relative(root, dir) === '');
 }
 
 export function registerIpcHandlers(): void {
@@ -150,30 +147,19 @@ export function registerIpcHandlers(): void {
     return dir;
   });
 
-  ipcMain.handle('fs:showDirectoryMenu', async (event, dir: string, x: number, y: number, openLabel: string, renameLabel: string, removeLabel: string) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win || typeof dir !== 'string') return null;
-    const resolved = path.resolve(dir);
-    const action = await chooseMenuItem(win, x, y, [openLabel, renameLabel, removeLabel]);
-    if (action === 0) {
-      if (!getOpenedRoots().some(root => path.relative(root, resolved) === '') || !(await fs.promises.stat(resolved)).isDirectory()) {
-        throw new Error('Folder is no longer available');
-      }
-      const error = await shell.openPath(resolved);
-      if (error) throw new Error(error);
+  ipcMain.handle('fs:openListedFolder', async (_, dir: string) => {
+    if (!isListedFolder(dir) || !(await fs.promises.stat(dir)).isDirectory()) {
+      throw new Error('Folder is no longer available');
     }
-    return action === 1 ? 'rename' : action === 2 ? 'remove' : null;
+    const error = await shell.openPath(path.resolve(dir));
+    if (error) throw new Error(error);
+  });
+
+  ipcMain.handle('fs:copyPath', (_, target: string) => {
+    clipboard.writeText(isListedFolder(target) ? path.resolve(target) : listedImagePath(target));
   });
 
   ipcMain.handle('fs:revealImage', (_, file: string) => revealListedImage(file));
-  ipcMain.handle('fs:showImageMenu', async (event, file: string, x: number, y: number, previewLabel: string, revealLabel: string) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win || typeof file !== 'string') return null;
-    const target = listedImagePath(file);
-    const action = await chooseMenuItem(win, x, y, [previewLabel, revealLabel]);
-    if (action === 1) await revealListedImage(target);
-    return action === 0 ? 'preview' : null;
-  });
 
   ipcMain.handle('fs:removeDirectory', async (_, dirPath: string): Promise<void> => {
     await stopWatching(path.resolve(dirPath));

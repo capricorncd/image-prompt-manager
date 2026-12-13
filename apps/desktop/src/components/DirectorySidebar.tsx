@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { FolderOpen, Folder, EllipsisVertical, GripVertical, createLucideIcon } from 'lucide-react';
+import { Copy, FolderOpen, Folder, EllipsisVertical, GripVertical, Pencil, Trash2, createLucideIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
+import { ActionMenu, type MenuTarget } from './ActionMenu';
+import { useFileActions } from './useFileActions';
 import { UiButton } from './ui';
 import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
 import { TransferImagesDialog } from './TransferImagesDialog';
@@ -19,6 +21,8 @@ export function DirectorySidebar() {
   const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<{ files: string[]; destination: string } | null>(null);
   const draggedDirRef = useRef<string | null>(null);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const { copyPath, run, notice } = useFileActions();
   const [editingDir, setEditingDir] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [renameError, setRenameError] = useState('');
@@ -58,23 +62,6 @@ export function DirectorySidebar() {
     if (currentDir === dir) return;
     setCurrentDir(dir);
     resetOnDirChange();
-  };
-
-  const handleFolderMenu = async (e: React.MouseEvent<HTMLButtonElement>, dir: string) => {
-    e.stopPropagation();
-    const { left, bottom } = e.currentTarget.getBoundingClientRect();
-    try {
-      const action = await window.electronAPI.showDirectoryMenu(
-        dir, Math.round(left), Math.round(bottom), t('sidebar.openFolder'), t('sidebar.renameFolder'), t('sidebar.removeFolder')
-      );
-      if (action === 'rename') handleStartRename(dir);
-      if (action === 'remove') {
-        await window.electronAPI.removeDirectory(dir);
-        removeDirectory(dir);
-      }
-    } catch (error) {
-      setError(error instanceof Error ? error.message : String(error));
-    }
   };
 
   const handleStartRename = useCallback((dir: string) => {
@@ -321,7 +308,11 @@ export function DirectorySidebar() {
                   variant="ghost"
                   size="sm"
                   className="border-none p-0.5"
-                  onClick={(e) => handleFolderMenu(e, dir)}
+                  aria-expanded={menu?.path === dir}
+                  onClick={e => {
+                    e.stopPropagation();
+                    setMenu(menu?.path === dir ? null : { trigger: e.currentTarget, path: dir });
+                  }}
                   onDoubleClick={(e) => e.stopPropagation()}
                   aria-label={t('sidebar.more') + ' · ' + name}
                   aria-haspopup="menu"
@@ -334,6 +325,21 @@ export function DirectorySidebar() {
           );
         })}
       </div>
+      {menu && (
+        <ActionMenu target={menu} onDismiss={setMenu} actions={[
+          { label: t('sidebar.openFolder'), icon: FolderOpen, onSelect: () => run(() => window.electronAPI.openListedFolder(menu.path)) },
+          { label: t('sidebar.renameFolder'), icon: Pencil, onSelect: () => handleStartRename(menu.path) },
+          { label: t('file.copyPath'), icon: Copy, onSelect: () => copyPath(menu.path) },
+          {
+            label: t('sidebar.removeFolder'), icon: Trash2, danger: true,
+            onSelect: () => run(async () => {
+              await window.electronAPI.removeDirectory(menu.path);
+              removeDirectory(menu.path);
+            }),
+          },
+        ]} />
+      )}
+      {notice}
       {transfer && <TransferImagesDialog {...transfer} onDismiss={() => setTransfer(null)} />}
     </aside>
   );

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAppStore } from '../stores/app-store';
+import { updateRatingPaths } from '../stores/image-ratings';
 import { t } from '../i18n';
 
 interface Props {
   file: string;
+  unsavedEdits?: boolean;
   onDeleted: (file: string) => void;
   onClose: () => void;
 }
 
-export function DeleteImageDialog({ file, onDeleted, onClose }: Props) {
+export function DeleteImageDialog({ file, unsavedEdits, onDeleted, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [hasHistory, setHasHistory] = useState<boolean | null>(null);
   const [includeHistory, setIncludeHistory] = useState(false);
@@ -34,6 +37,8 @@ export function DeleteImageDialog({ file, onDeleted, onClose }: Props) {
     try {
       const result = await window.electronAPI.deleteFile(file, hasHistory && includeHistory);
       if (result.ok) {
+        updateRatingPaths([{ originalPath: file }]);
+        useAppStore.getState().removeImagePaths([file]);
         onDeleted(file);
         return;
       }
@@ -60,6 +65,7 @@ export function DeleteImageDialog({ file, onDeleted, onClose }: Props) {
         <h2 id="delete-confirm-title" className="text-sm font-medium">{t('grid.deleteImage')}</h2>
         <p id="delete-confirm-description" className="mt-2 text-sm">{t('grid.deleteConfirm')}</p>
         <p className="mt-1 break-all text-xs text-zinc-400" title={file}>{file.replace(/^.*[/\\]/, '')}</p>
+        {unsavedEdits && <p className="mt-2 text-xs text-amber-300">{t('grid.discardEdits')}</p>}
         {hasHistory && (
           <label className="mt-3 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={includeHistory} disabled={deleting}

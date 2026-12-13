@@ -5,6 +5,8 @@
 
 // 后续实现元数据读写时会扩展
 export interface IpcInvokeMap {
+  'fs:openListedFolder': (dir: string) => Promise<void>;
+  'fs:copyPath': (target: string) => Promise<void>;
   'fs:revealImage': (file: string) => Promise<void>;
   'fs:transferImages': (files: string[], destination: string, copy: boolean) => Promise<import('../shared/image-transfer.js').TransferResult>;
   // 示例：'dialog:openDirectory' -> string | null

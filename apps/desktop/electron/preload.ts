@@ -53,14 +53,14 @@ const electronAPI = {
   listDirs(dirPath: string): Promise<string[]> {
     return ipcRenderer.invoke('fs:listDirs', dirPath) as Promise<string[]>;
   },
-  showImageMenu(file: string, x: number, y: number, previewLabel: string, revealLabel: string): Promise<'preview' | null> {
-    return ipcRenderer.invoke('fs:showImageMenu', file, x, y, previewLabel, revealLabel);
-  },
   revealImage(file: string): Promise<void> {
     return ipcRenderer.invoke('fs:revealImage', file);
   },
-  showDirectoryMenu(dir: string, x: number, y: number, openLabel: string, renameLabel: string, removeLabel: string): Promise<'rename' | 'remove' | null> {
-    return ipcRenderer.invoke('fs:showDirectoryMenu', dir, x, y, openLabel, renameLabel, removeLabel);
+  openListedFolder(dir: string): Promise<void> {
+    return ipcRenderer.invoke('fs:openListedFolder', dir);
+  },
+  copyPath(target: string): Promise<void> {
+    return ipcRenderer.invoke('fs:copyPath', target);
   },
   /** 从列表中移除目录并停止监听 */
   removeDirectory(dirPath: string): Promise<void> {
