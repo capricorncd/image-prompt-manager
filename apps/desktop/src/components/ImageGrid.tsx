@@ -167,6 +167,23 @@ export function ImageGrid() {
     void showMetadata(path);
   }, [imagePaths, selectThumbnail, showMetadata]);
 
+  const changeBatchMode = useCallback((enabled: boolean) => {
+    metadataRequest.current++;
+    setBatchMode(enabled);
+  }, [setBatchMode]);
+
+  useEffect(() => {
+    if (!batchMode) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      changeBatchMode(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [batchMode, changeBatchMode]);
+
   function selectAll(checked: boolean) {
     setBatchSelection(checked ? imagePaths : []);
     if (!checked) {
@@ -419,10 +436,8 @@ export function ImageGrid() {
               className="size-3.5 accent-emerald-500"
               checked={batchMode}
               disabled={loading}
-              onChange={(e) => {
-                metadataRequest.current++;
-                setBatchMode(e.currentTarget.checked);
-              }}
+              aria-keyshortcuts={batchMode ? 'Escape' : undefined}
+              onChange={(e) => changeBatchMode(e.currentTarget.checked)}
             />
             {t('grid.batchMode')}
           </label>
