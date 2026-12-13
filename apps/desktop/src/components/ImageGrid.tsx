@@ -229,7 +229,13 @@ export function ImageGrid() {
               const files = batchMode && isSelected ? orderedSelection : [path];
               e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(files));
             }}
-            onClick={(e) => handleSelect(path, e)}
+            onClick={(e) => {
+              if (batchMode || e.detail < 2 || !isSelected) handleSelect(path, e);
+            }}
+            onDoubleClick={(e) => {
+              if (batchMode || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+              if (!(e.target as Element).closest('button')) openLargeImage(path);
+            }}
             onContextMenu={e => {
               e.preventDefault();
               setMenu({ trigger: e.currentTarget, path, point: { x: e.clientX, y: e.clientY } });
