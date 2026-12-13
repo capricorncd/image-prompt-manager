@@ -83,9 +83,30 @@ export function LargeImageModal(props: Props) {
   return <OpenImageModal {...props} path={props.path} />;
 }
 
+const saveModeKey = 'image-prompt-manager:save-mode';
+
+function readSaveMode(): ImageSaveMode {
+  try {
+    return localStorage.getItem(saveModeKey) === 'permanent' ? 'permanent' : 'recoverable';
+  } catch {
+    return 'recoverable';
+  }
+}
+
 function OpenImageModal(props: Props & { path: string }) {
-  const [saveMode, setSaveMode] = useState<ImageSaveMode>('recoverable');
-  return <ImageEditor key={props.path} {...props} saveMode={saveMode} onSaveModeChange={setSaveMode} />;
+  const [saveMode, setSaveMode] = useState(readSaveMode);
+
+  function changeSaveMode(mode: ImageSaveMode) {
+    setSaveMode(mode);
+    try {
+      if (mode === 'permanent') localStorage.setItem(saveModeKey, mode);
+      else localStorage.removeItem(saveModeKey);
+    } catch {
+      // The current viewer still works if local storage is unavailable.
+    }
+  }
+
+  return <ImageEditor key={props.path} {...props} saveMode={saveMode} onSaveModeChange={changeSaveMode} />;
 }
 
 function ImageEditor({
