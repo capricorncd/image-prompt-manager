@@ -265,6 +265,7 @@ export function ImageGrid() {
                 }}
                 className={cn(
                   'absolute top-1 left-1 flex h-6 w-6 items-center justify-center rounded bg-zinc-800/90 focus:ring-2 focus:outline-none',
+                  !batchMode && 'pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:opacity-100',
                   batchMode
                     ? 'text-zinc-100 hover:bg-zinc-700 focus:ring-emerald-500'
                     : 'text-red-400 hover:bg-red-600/90 hover:text-white focus:ring-red-500'
