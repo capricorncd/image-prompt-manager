@@ -4,6 +4,7 @@ import { Copy, FlipHorizontal2, Folder, FolderOpen, RectangleHorizontal, Rectang
 import type { EditableImage, ImageRecipe, ImageSaveMode } from '../../electron/types/image-edit';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
+import { revealAfterPreview } from '../lib/image-list';
 import { cn } from '../lib/cn';
 import {
   changeCrop,
@@ -95,7 +96,7 @@ function ImageEditor({
   onNext,
   currentIndex,
   total,
-  onClose,
+  onClose: dismiss,
   onDeleted,
   saveMode,
   onSaveModeChange,
@@ -177,6 +178,11 @@ function ImageEditor({
       if (url) URL.revokeObjectURL(url);
     };
   }, [path, loadVersion]);
+
+  function onClose() {
+    dismiss();
+    revealAfterPreview(path);
+  }
 
   function leave(action?: () => void, mode: ImageSaveMode = 'recoverable') {
     if (!action || locked.current) return;
@@ -523,7 +529,7 @@ function ImageEditor({
         {notice}
         {confirmDelete && (
           <DeleteImageDialog file={path} unsavedEdits={editable && hasPendingEdits}
-            onClose={() => setConfirmDelete(false)} onDeleted={onDeleted ?? onClose} />
+            onClose={() => setConfirmDelete(false)} onDeleted={onDeleted ?? dismiss} />
         )}
       </section>
     </div>

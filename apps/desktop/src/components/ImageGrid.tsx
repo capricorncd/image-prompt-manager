@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid, type GridChildComponentProps } from 'react-window';
 import { ArrowUpToLine, CheckSquare, FolderOpen, LayoutGrid, Maximize2, RefreshCw, Square, Trash2 } from 'lucide-react';
@@ -11,7 +11,7 @@ import { DeleteImageDialog } from './DeleteImageDialog';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
 import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
-import { useListFilters, useVisibleImages, type ImageSort } from '../lib/image-list';
+import { useImageList, useVisibleImages, type ImageSort } from '../lib/image-list';
 import { stars } from '../stores/image-ratings';
 
 const GAP = 8;
@@ -36,7 +36,7 @@ function ImageCell({ data: renderCell, columnIndex, rowIndex, style }: GridChild
 export function ImageGrid() {
   const currentDir = useAppStore((s) => s.currentDir);
   const imagePaths = useVisibleImages();
-  const { query, rating, sort } = useListFilters();
+  const { query, rating, sort, revealPath } = useImageList();
   const imageRevisions = useAppStore(s => s.imageRevisions);
   const hasMore = useAppStore((s) => s.hasMore);
   const totalImageCount = useAppStore((s) => s.totalImageCount);
@@ -59,6 +59,7 @@ export function ImageGrid() {
   const metadataRequest = useRef(0);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
+  const gridViewport = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 800, height: 560 });
@@ -113,8 +114,8 @@ export function ImageGrid() {
   const selectedCount = orderedSelection.length;
   const allSelected = imagePaths.length > 0 && selectedCount === imagePaths.length;
 
-  useEffect(() => {
-    gridRef.current?.scrollTo({ scrollTop: 0 });
+  useLayoutEffect(() => {
+    if (!useImageList.getState().revealPath) gridRef.current?.scrollTo({ scrollTop: 0 });
   }, [currentDir, query, rating, sort]);
 
   useEffect(() => {
@@ -201,6 +202,25 @@ export function ImageGrid() {
   const columnWidth = widthForColumns / columnCount;
   const rowHeight = columnWidth + GAP + CAPTION_HEIGHT;
   const rowCount = Math.ceil(imagePaths.length / columnCount) || 1;
+
+  useLayoutEffect(() => {
+    if (!revealPath) return;
+    useImageList.setState({ revealPath: null });
+    const index = imagePaths.indexOf(revealPath);
+    if (batchMode || index < 0) return;
+
+    selectThumbnail(revealPath, 'single', imagePaths);
+    // The grid's bottom padding is outside react-window's row bounds.
+    const rowIndex = Math.floor(index / columnCount);
+    const scrollTop = gridViewport.current?.scrollTop ?? 0;
+    if (rowIndex * rowHeight + GAP < scrollTop || (rowIndex + 1) * rowHeight > scrollTop + gridHeight) {
+      gridRef.current?.scrollToItem({ rowIndex, align: 'auto' });
+    }
+
+    // Preserve unsaved fields when returning to the same image and ignore stale reads.
+    if (selectedPath === revealPath) metadataRequest.current++;
+    else void showMetadata(revealPath);
+  }, [revealPath, imagePaths, columnCount, rowHeight, gridHeight, batchMode, selectedPath, selectThumbnail, showMetadata]);
 
   const renderCell = useCallback(
     ({ columnIndex, rowIndex, style }: CellProps) => {
@@ -349,16 +369,16 @@ export function ImageGrid() {
         </span>
         <div className="image-list-filters flex min-w-0 items-center gap-1 [grid-area:filters]">
           <input type="search" aria-label={t('grid.search')} placeholder={t('grid.search')} value={query}
-            onChange={e => useListFilters.setState({ query: e.target.value })}
+            onChange={e => useImageList.setState({ query: e.target.value })}
             className="min-w-16 flex-1 rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-xs" />
           <select aria-label={t('grid.ratingFilter')} value={rating ?? ''}
-            onChange={e => useListFilters.setState({ rating: e.target.value === '' ? null : Number(e.target.value) })}>
+            onChange={e => useImageList.setState({ rating: e.target.value === '' ? null : Number(e.target.value) })}>
             <option value="">{t('grid.allRatings')}</option>
             <option value="0">{t('grid.unrated')}</option>
             {stars.map(n => <option key={n} value={n}>{t('grid.stars', { n })}</option>)}
           </select>
           <select aria-label={t('grid.sort')} value={sort}
-            onChange={e => useListFilters.setState({ sort: e.target.value as ImageSort })}>
+            onChange={e => useImageList.setState({ sort: e.target.value as ImageSort })}>
             {(['nameAsc', 'nameDesc', 'ratingDesc', 'ratingAsc'] as const).map(value =>
               <option key={value} value={value}>{t('grid.' + value)}</option>
             )}
@@ -424,6 +444,7 @@ export function ImageGrid() {
       <div ref={containerRef} className="relative min-h-0 flex-1">
         <Grid
           ref={gridRef}
+          outerRef={gridViewport}
           className="image-grid-scroll"
           innerElementType={GridContent}
           itemData={renderCell}
