@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { exiftool } from 'exiftool-vendored';
 import type { ImageRecipe, EditableImage, ImageSaveMode } from '../types/image-edit.js';
 import { pngChunks } from './png-text.js';
+import { copyCropMetadata, jpegSegments, webpChunks } from './crop-metadata.js';
 
 const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 const formats: Record<string, string> = {
@@ -68,19 +69,6 @@ export async function hasEditHistory(file: string): Promise<boolean> {
   return await hasHistoryDirectory(file) && (await fs.readdir(historyDir(file))).length > 0;
 }
 
-function webpChunks(bytes: Buffer) {
-  const output: { type: string; data: Buffer }[] = [];
-  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP')
-    throw new Error('Invalid WebP');
-  for (let i = 12; i < bytes.length; ) {
-    const length = bytes.readUInt32LE(i + 4);
-    if (i + 8 + length > bytes.length) throw new Error('Truncated WebP');
-    output.push({ type: bytes.toString('ascii', i, i + 4), data: bytes.subarray(i + 8, i + 8 + length) });
-    i += 8 + length + (length % 2);
-  }
-  return output;
-}
-
 // Key PNG history by image data as well as file digest so editing its prompt does not break restoration.
 function pixelKey(bytes: Buffer, mime: string) {
   const hash = createHash('sha256');
@@ -93,22 +81,9 @@ function pixelKey(bytes: Buffer, mime: string) {
     for (const c of webpChunks(bytes))
       if (['VP8 ', 'VP8L', 'ALPH', 'ANMF'].includes(c.type)) hash.update(c.data);
   } else if (mime === 'image/jpeg') {
-    if (bytes.readUInt16BE(0) !== 0xffd8) throw new Error('Invalid JPEG');
-    let i = 2;
-    while (i + 4 <= bytes.length) {
-      if (bytes[i] !== 0xff) throw new Error('Invalid JPEG marker');
-      while (bytes[i + 1] === 0xff) i++;
-      const marker = bytes[i + 1];
-      if (marker === 0xda) {
-        hash.update(bytes.subarray(i));
-        return hash.digest('hex');
-      }
-      const n = bytes.readUInt16BE(i + 2);
-      if (n < 2 || i + 2 + n > bytes.length) throw new Error('Truncated JPEG');
-      if (!(marker >= 0xe0 && marker <= 0xef) && marker !== 0xfe) hash.update(bytes.subarray(i, i + 2 + n));
-      i += 2 + n;
+    for (const { marker, bytes: segment } of jpegSegments(bytes)) {
+      if (!(marker >= 0xe0 && marker <= 0xef) && marker !== 0xfe) hash.update(segment);
     }
-    throw new Error('Missing JPEG scan');
   } else {
     hash.update(bytes);
   }
@@ -139,7 +114,7 @@ async function originalBytes(file: string, entry: Entry) {
 
 function canEdit(bytes: Buffer, mime: string) {
   if (mime === 'image/png') return !Array.from(pngChunks(bytes)).some((c) => c.type === 'acTL');
-  if (mime === 'image/webp') return !webpChunks(bytes).some((c) => c.type === 'ANIM');
+  if (mime === 'image/webp') return !Array.from(webpChunks(bytes)).some((c) => c.type === 'ANIM');
   return mime === 'image/jpeg';
 }
 
@@ -216,50 +191,17 @@ async function verifyRevision(file: string, expected: string) {
   return bytes;
 }
 
-async function keepMetadata(file: string, current: Buffer, rendered: Buffer, tmp: string) {
-  const mime = mimeOf(file);
-  let needsExif = false;
-  if (mime === 'image/png') {
-    const old = Array.from(pngChunks(current));
-    const chunks = Array.from(pngChunks(rendered));
-    const end = chunks[chunks.length - 1];
-    const text = old
-      .filter((c) => ['tEXt', 'zTXt', 'iTXt'].includes(c.type))
-      .map((c) => current.subarray(c.start, c.end));
-    rendered = Buffer.concat([rendered.subarray(0, end.start), ...text, rendered.subarray(end.start)]);
-    needsExif = old.some((c) => c.type === 'eXIf');
-  } else if (mime === 'image/webp') {
-    needsExif = webpChunks(current).some((c) => c.type === 'EXIF' || c.type === 'XMP ');
-  } else {
-    needsExif =
-      current.includes(Buffer.from('Exif\0\0')) ||
-      current.includes(Buffer.from('http://ns.adobe.com/')) ||
-      current.includes(Buffer.from('Photoshop 3.0')) ||
-      current.includes(Buffer.from([0xff, 0xfe]));
-  }
-  await fs.writeFile(tmp, rendered, { flag: 'wx' });
-  if (needsExif) {
-    await exiftool.write(
-      tmp,
-      {},
-      {
-        writeArgs: [
-          '-overwrite_original',
-          '-TagsFromFile',
-          file,
-          '-EXIF:all',
-          '-XMP:all',
-          '-IPTC:all',
-          '-Comment',
-          '-Orientation=',
-          '-XMP-tiff:Orientation=',
-          '-ThumbnailImage=',
-          '-PreviewImage=',
-          '-ExifImageWidth=',
-          '-ExifImageHeight=',
-        ],
-      }
-    );
+async function keepMetadata(current: Buffer, rendered: Buffer, mime: string, recipe: ImageRecipe, tmp: string) {
+  const { bytes, cleanup } = copyCropMetadata(current, rendered, mime, recipe.crop);
+  await fs.writeFile(tmp, bytes, { flag: 'wx' });
+  if (cleanup) {
+    // The canvas already applied rotation. Old previews and geometry no longer describe the crop.
+    await exiftool.write(tmp, {}, { writeArgs: [
+      '-overwrite_original', '-Orientation=', '-XMP-tiff:Orientation=',
+      '-ThumbnailImage=', '-PreviewImage=', '-XMP-xmp:Thumbnails=',
+      '-ExifImageWidth=', '-ExifImageHeight=',
+      '-IFD0:ImageWidth=', '-IFD0:ImageHeight=', '-XMP-tiff:ImageWidth=', '-XMP-tiff:ImageHeight=',
+    ] });
   }
 }
 
@@ -310,20 +252,21 @@ export async function saveEditedImage(
     const mime = mimeOf(file);
     if (!canEdit(current, mime)) throw new Error('Unsupported animated or image format');
     const bytes = Buffer.from(image);
-    pixelKey(bytes, mime);
+    const pixels = pixelKey(bytes, mime);
     const dir = historyDir(file);
     await finishPendingEdit(file, revision, current);
     await fs.mkdir(dir, { recursive: true });
     const tmp = path.join(dir, randomUUID() + path.extname(file));
     try {
-      await keepMetadata(file, current, bytes, tmp);
+      await keepMetadata(current, bytes, mime, recipe, tmp);
       const encoded = await fs.readFile(tmp);
+      if (pixelKey(encoded, mime) !== pixels) throw new Error('Image data changed while copying metadata');
       const output = digest(encoded);
       let entry: Entry | undefined;
       await verifyRevision(file, revision);
       if (mode === 'recoverable') {
         const original = await retainOriginal(file, current, revision);
-        if (output !== original) entry = { original, output, pixels: pixelKey(encoded, mime), recipe };
+        if (output !== original) entry = { original, output, pixels, recipe };
       }
       await atomicWrite(path.join(dir, 'overwrite.json'), JSON.stringify({ input: revision, output, entry }));
       await verifyRevision(file, revision);

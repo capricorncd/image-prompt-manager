@@ -64,14 +64,35 @@ function internationalText(key: string, value: string) {
   return chunk;
 }
 
-export function replacePngFields(png: Buffer, changes: Record<string, string>) {
+// Some readers inspect PNG metadata before decoding the first IDAT chunk.
+function withPngText(png: Buffer, text: Buffer[], replaceExif = false) {
   const parts: Buffer[] = [signature];
-  for (const { start, end, type, key } of pngChunks(png)) {
-    if (Object.hasOwn(changes, key)) continue;
-    if (type === 'IEND') {
-      for (const [name, value] of Object.entries(changes)) parts.push(internationalText(name, value));
+  let inserted = false;
+  for (const { start, end, type } of pngChunks(png)) {
+    if (textTypes.has(type) || (replaceExif && type === 'eXIf')) continue;
+    if (!inserted && type === 'IDAT') {
+      parts.push(...text);
+      inserted = true;
     }
     parts.push(png.subarray(start, end));
   }
+  if (!inserted) throw new Error('Missing PNG image data');
   return Buffer.concat(parts);
+}
+
+export function replacePngFields(png: Buffer, changes: Record<string, string>) {
+  const text = [];
+  for (const { start, end, type, key } of pngChunks(png)) {
+    if (textTypes.has(type) && !Object.hasOwn(changes, key)) text.push(png.subarray(start, end));
+  }
+  for (const [name, value] of Object.entries(changes)) text.push(internationalText(name, value));
+  return withPngText(png, text);
+}
+
+export function copyPngMetadata(original: Buffer, rendered: Buffer) {
+  const text = [];
+  for (const { start, end, type } of pngChunks(original)) {
+    if (textTypes.has(type) || type === 'eXIf') text.push(original.subarray(start, end));
+  }
+  return withPngText(rendered, text, true);
 }
