@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { BatchRenameButton } from './BatchRenameButton';
 import { LargeImageModal } from './LargeImageModal';
 import { ImageRating } from './ImageRating';
+import { MetadataField } from './MetadataField';
 import { useVisibleImages } from '../lib/image-list';
 import { updateRatingPaths } from '../stores/image-ratings';
 
@@ -348,8 +349,6 @@ export function MetadataPanel() {
     );
   }
 
-  const label = 'block text-xs font-medium text-zinc-500 mb-1';
-
   const timelineFields: (keyof TimelineFields)[] = [
     'generation_prompt', 'setting_description', 'consistency_constraints', 'asset_name', 'asset_type',
   ];
@@ -359,9 +358,6 @@ export function MetadataPanel() {
     else edits[key] = value;
     setEditedMetadata({ ...meta, timelineEdits: Object.keys(edits).length ? edits : undefined });
   }
-
-  const input =
-    'w-full rounded border border-zinc-600 bg-zinc-800/80 px-2 py-1.5 text-sm text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50';
 
   return (
     <aside className="relative flex w-80 shrink-0 flex-col border-l border-zinc-700 bg-zinc-900/80">
@@ -449,29 +445,21 @@ export function MetadataPanel() {
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {!batchMode && selectedPath && <ImageRating file={selectedPath} />}
         <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            {batchMode ? (
-              <>
-                <span className="text-xs font-medium text-zinc-500">{t('meta.filename')}</span>
-                <BatchRenameButton
-                  hasSelection={orderedBatchSelectedPaths.length > 0}
-                  saving={saving}
-                  onRename={executeRename}
-                />
-              </>
-            ) : (
-              <label htmlFor="editable-filename" className="text-xs font-medium text-zinc-500">
-                {t('meta.filename')}
-              </label>
-            )}
-          </div>
-          {!batchMode && (
-            <input
+          {batchMode ? (
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-zinc-500">{t('meta.filename')}</span>
+              <BatchRenameButton
+                hasSelection={orderedBatchSelectedPaths.length > 0}
+                saving={saving}
+                onRename={executeRename}
+              />
+            </div>
+          ) : (
+            <MetadataField
               id="editable-filename"
-              type="text"
-              className={input}
+              label={t('meta.filename')}
               value={editableFilename}
-              onChange={(e) => setEditableFilename(e.target.value)}
+              onChange={setEditableFilename}
               placeholder={t('meta.filenamePlaceholder')}
               title={selectedPath ?? undefined}
             />
@@ -491,115 +479,54 @@ export function MetadataPanel() {
             <summary className="cursor-pointer text-sm text-zinc-200">ComfyUI Timeline</summary>
             <div className="mt-2 space-y-2">
               {timelineFields.map(key => (
-                <label key={key} className={label}>
-                  {t('timeline.' + key)}
-                  <textarea
-                    className={cn(input, 'mt-1 resize-y')}
-                    rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
-                    value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
-                    onChange={e => editTimeline(key, e.target.value)}
-                  />
-                </label>
+                <MetadataField
+                  key={key}
+                  label={t('timeline.' + key)}
+                  rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
+                  value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
+                  onChange={value => editTimeline(key, value)}
+                />
               ))}
             </div>
           </details>
         )}
-        <div>
-          <label className={label}>{t('meta.userComment')}</label>
-          <textarea
-            className={cn(input, 'min-h-[200px] resize-y')}
-            value={meta.userComment}
-            onChange={(e) => update({ userComment: e.target.value })}
-            placeholder="User Comment"
-            rows={3}
+        <MetadataField
+          label={t('meta.userComment')} value={meta.userComment} onChange={userComment => update({ userComment })}
+          placeholder="User Comment" rows={3} className="min-h-[200px]"
+        />
+        <MetadataField
+          label={t('meta.prompt')} value={meta.prompt} onChange={prompt => update({ prompt })}
+          placeholder="Prompt" rows={3} className="min-h-[80px]"
+        />
+        <MetadataField
+          label={t('meta.negativePrompt')} value={meta.negativePrompt} onChange={negativePrompt => update({ negativePrompt })}
+          placeholder="Negative prompt" rows={2} className="min-h-[60px]"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <MetadataField
+            label={t('meta.steps')} value={meta.steps} onChange={value => update({ steps: numOrNull(value) })}
+            type="number" min={1} placeholder="20"
           />
-        </div>
-        <div>
-          <label className={label}>{t('meta.prompt')}</label>
-          <textarea
-            className={cn(input, 'min-h-[80px] resize-y')}
-            value={meta.prompt}
-            onChange={(e) => update({ prompt: e.target.value })}
-            placeholder="Prompt"
-            rows={3}
-          />
-        </div>
-        <div>
-          <label className={label}>{t('meta.negativePrompt')}</label>
-          <textarea
-            className={cn(input, 'min-h-[60px] resize-y')}
-            value={meta.negativePrompt}
-            onChange={(e) => update({ negativePrompt: e.target.value })}
-            placeholder="Negative prompt"
-            rows={2}
+          <MetadataField
+            label={t('meta.cfg')} value={meta.cfgScale} onChange={value => update({ cfgScale: floatOrNull(value) })}
+            type="number" step={0.5} placeholder="7"
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className={label}>{t('meta.steps')}</label>
-            <input
-              type="number"
-              className={input}
-              value={meta.steps ?? ''}
-              onChange={(e) => update({ steps: numOrNull(e.target.value) })}
-              placeholder="20"
-              min={1}
-            />
-          </div>
-          <div>
-            <label className={label}>{t('meta.cfg')}</label>
-            <input
-              type="number"
-              step="0.5"
-              className={input}
-              value={meta.cfgScale ?? ''}
-              onChange={(e) => update({ cfgScale: floatOrNull(e.target.value) })}
-              placeholder="7"
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className={label}>{t('meta.seed')}</label>
-            <input
-              type="number"
-              className={input}
-              value={meta.seed ?? ''}
-              onChange={(e) => update({ seed: numOrNull(e.target.value) })}
-              placeholder="-"
-            />
-          </div>
-          <div>
-            <label className={label}>{t('meta.sampler')}</label>
-            <input
-              type="text"
-              className={input}
-              value={meta.sampler ?? ''}
-              onChange={(e) => update({ sampler: e.target.value || null })}
-              placeholder="Euler a"
-            />
-          </div>
-        </div>
-        <div>
-          <label className={label}>{t('meta.size')}</label>
-          <input
-            type="text"
-            className={input}
-            value={meta.size ?? ''}
-            onChange={(e) => update({ size: e.target.value || null })}
-            placeholder="512x512"
+          <MetadataField
+            label={t('meta.seed')} value={meta.seed} onChange={value => update({ seed: numOrNull(value) })}
+            type="number" placeholder="-"
+          />
+          <MetadataField
+            label={t('meta.sampler')} value={meta.sampler} onChange={value => update({ sampler: value || null })}
+            placeholder="Euler a"
           />
         </div>
-        <div>
-          <label className={label}>{t('meta.model')}</label>
-          <input
-            type="text"
-            className={input}
-            value={meta.model ?? ''}
-            onChange={(e) => update({ model: e.target.value || null })}
-            placeholder=""
-          />
-        </div>
+        <MetadataField
+          label={t('meta.size')} value={meta.size} onChange={value => update({ size: value || null })}
+          placeholder="512x512"
+        />
+        <MetadataField label={t('meta.model')} value={meta.model} onChange={value => update({ model: value || null })} />
       </div>
       <div className="flex flex-col gap-2 border-t border-zinc-700 p-3">
         <button
