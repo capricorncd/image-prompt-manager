@@ -194,6 +194,12 @@ function ImageEditor({
       if (e.key === 'Escape') {
         e.preventDefault();
         leave(onClose);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const portrait = e.key === 'ArrowUp';
+        if (editable && !locked.current && !dragging && portrait !== recipe.portrait) {
+          choose(recipe.preset as Preset, portrait);
+        }
       } else if (allowNavigation && count > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         leave(e.key === 'ArrowLeft' ? onPrev : onNext, saveMode);
