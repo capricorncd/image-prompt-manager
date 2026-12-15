@@ -241,6 +241,11 @@ function ImageEditor({
     return () => window.removeEventListener('keydown', keydown);
   });
 
+  function resetEdits() {
+    setMessage('');
+    setRecipe(baseline);
+  }
+
   function choose(preset: Preset, portrait: boolean) {
     const ratio = cropRatio(preset, portrait);
     const keepSquare = preset === '1:1' && recipe.preset === preset && portrait !== recipe.portrait;
@@ -551,6 +556,14 @@ function ImageEditor({
             onClick={() => void commit(saveMode)}
           >
             {t('meta.save')}
+          </button>
+          <button
+            type="button"
+            className="shrink-0 rounded bg-zinc-700 px-3 py-1.5 text-sm text-zinc-100 enabled:hover:bg-zinc-600 disabled:opacity-40"
+            disabled={!editable || busy || dragging || !dirty}
+            onClick={resetEdits}
+          >
+            {t('edit.reset')}
           </button>
         </footer>
         {notice}
