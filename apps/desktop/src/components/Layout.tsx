@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { DirectorySidebar } from './DirectorySidebar';
 import { ImageGrid } from './ImageGrid';
-import { useImageList } from '../lib/image-list';
 import { MetadataPanel } from './MetadataPanel';
 import { useAppStore, getPersistedDirectories } from '../stores/app-store';
 import type { Locale } from '../i18n';
@@ -39,8 +38,10 @@ export function Layout() {
       const preferredCurrent = saved.currentDir ? norm(saved.currentDir) : '';
       const match = restored.find((d) => norm(d) === preferredCurrent);
       const preferred = match ?? restored[0] ?? null;
-      restoreDirectories(restored, preferred);
-      if (match && saved.selectedPath) useImageList.setState({ revealPath: saved.selectedPath });
+      const selections = Object.fromEntries(
+        Object.entries(saved.folderSelections).filter(([dir]) => restored.includes(dir) && (match || dir !== preferred))
+      );
+      restoreDirectories(restored, preferred, selections);
     })();
   }, [directoryList.length, restoreDirectories]);
 

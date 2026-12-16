@@ -19,8 +19,11 @@ function fileName(path: string) {
 }
 
 export function revealAfterPreview(path: string) {
-  const { batchMode, imagePaths } = useAppStore.getState();
-  if (batchMode || !imagePaths.includes(path)) return;
+  if (!useAppStore.getState().batchMode) revealImage(path);
+}
+
+export function revealImage(path: string) {
+  if (!useAppStore.getState().imagePaths.includes(path)) return;
 
   // A rating change can move the image or exclude it from the current results.
   const { query, rating } = useImageList.getState();

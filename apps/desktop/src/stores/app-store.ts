@@ -38,6 +38,8 @@ interface AppState {
   setImageRevision: (file: string, revision: string) => void;
   directoryList: string[];
   currentDir: string | null;
+  folderSelections: Record<string, string>;
+  metadataRequest: { path: string } | null;
   imagePaths: string[];
   hasMore: boolean;
   /** 当前文件夹内图片总数（首次分页时由 listImages 返回） */
@@ -68,14 +70,46 @@ interface AppState {
   setRawMetadata: (tags: Record<string, unknown>) => void;
   setEditedMetadata: (meta: SDImageMetadata | null) => void;
   setError: (msg: string | null) => void;
-  resetOnDirChange: () => void;
   /** 另存为后替换列表中的路径并保持选中，用于保持滚动与选中状态 */
   replaceImagePaths: (changes: { originalPath: string; newPath: string }[]) => void;
   removeImagePaths: (paths: string[]) => void;
   /** 启动时恢复目录列表（仅用于从持久化恢复） */
-  restoreDirectories: (dirs: string[], currentDir: string | null) => void;
+  restoreDirectories: (dirs: string[], currentDir: string | null, selections: Record<string, string>) => void;
   locale: Locale;
   setLocale: (locale: Locale) => void;
+}
+
+function rememberSelection(state: AppState, previewPath?: string | null) {
+  const { currentDir, folderSelections, batchSelectionAnchor, selectedPath, batchMode, batchSelectedPaths } = state;
+  if (!currentDir) return folderSelections;
+  const pending = state.metadataRequest?.path;
+  // Shift keeps the start of the range as its anchor. Prefer the image being inspected.
+  const active = batchMode
+    ? [pending, selectedPath, batchSelectionAnchor].find(p => p && batchSelectedPaths.includes(p))
+    : batchSelectionAnchor ?? pending ?? selectedPath;
+  const file = previewPath ?? active;
+  if (!file && state.totalImageCount === null) return folderSelections;
+
+  const next = { ...folderSelections };
+  if (file && (state.totalImageCount === null || state.imagePaths.includes(file))) next[currentDir] = file;
+  else delete next[currentDir];
+  return next;
+}
+
+function emptyDirectoryView() {
+  return {
+    loading: false,
+    imagePaths: [],
+    hasMore: false,
+    totalImageCount: null,
+    selectedPath: null,
+    batchSelectedPaths: [],
+    batchSelectionAnchor: null,
+    metadataRequest: null,
+    metadata: null,
+    editedMetadata: null,
+    rawMetadata: {},
+  };
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -83,17 +117,9 @@ export const useAppStore = create<AppState>((set) => ({
   setImageRevision: (file, revision) => set(state => ({ imageRevisions: { ...state.imageRevisions, [file]: revision } })),
   directoryList: [],
   currentDir: null,
-  imagePaths: [],
-  hasMore: false,
-  totalImageCount: null,
-  loading: false,
-  selectedPath: null,
+  folderSelections: {},
   batchMode: false,
-  batchSelectedPaths: [],
-  batchSelectionAnchor: null,
-  rawMetadata: {},
-  metadata: null,
-  editedMetadata: null,
+  ...emptyDirectoryView(),
   error: null,
   locale: initialLocale,
 
@@ -118,18 +144,12 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => {
       const normalized = dir.replace(/[/\\]+$/, '');
       const next = s.directoryList.filter((d) => d !== normalized);
-      const nextCurrent = s.currentDir === normalized ? (next[0] ?? null) : s.currentDir;
+      const folderSelections = { ...s.folderSelections };
+      delete folderSelections[normalized];
       return {
         directoryList: next,
-        currentDir: nextCurrent,
-        imagePaths: nextCurrent === s.currentDir ? s.imagePaths : [],
-        hasMore: false,
-        totalImageCount: nextCurrent === s.currentDir ? s.totalImageCount : null,
-        selectedPath: null,
-        batchSelectedPaths: [],
-        batchSelectionAnchor: null,
-        metadata: null,
-        editedMetadata: null,
+        folderSelections,
+        ...(s.currentDir === normalized ? { ...emptyDirectoryView(), currentDir: next[0] ?? null } : {}),
       };
     }),
 
@@ -141,6 +161,10 @@ export const useAppStore = create<AppState>((set) => ({
       renameRatedFolder(originalPath, newPath);
       return {
         directoryList: s.directoryList.map(rename),
+        folderSelections: Object.fromEntries(
+          Object.entries(rememberSelection(s)).map(([dir, file]) => [rename(dir), rename(file)])
+        ),
+        metadataRequest: null,
         currentDir: s.currentDir && rename(s.currentDir),
         imagePaths: s.imagePaths.map(rename),
         selectedPath: s.selectedPath && rename(s.selectedPath),
@@ -151,16 +175,10 @@ export const useAppStore = create<AppState>((set) => ({
     }),
 
   setCurrentDir: (dir) =>
-    set({
+    set(s => s.currentDir === dir ? s : {
+      ...emptyDirectoryView(),
       currentDir: dir,
-      imagePaths: [],
-      hasMore: false,
-      totalImageCount: null,
-      selectedPath: null,
-      batchSelectedPaths: [],
-      batchSelectionAnchor: null,
-      metadata: null,
-      editedMetadata: null,
+      folderSelections: rememberSelection(s),
     }),
 
   setImagePaths: (paths, total) =>
@@ -234,18 +252,6 @@ export const useAppStore = create<AppState>((set) => ({
 
   setError: (msg) => set({ error: msg }),
 
-  resetOnDirChange: () =>
-    set({
-      imagePaths: [],
-      hasMore: false,
-      totalImageCount: null,
-      selectedPath: null,
-      batchSelectedPaths: [],
-      batchSelectionAnchor: null,
-      metadata: null,
-      editedMetadata: null,
-    }),
-
   replaceImagePaths: (changes) =>
     set((s) => {
       updateRatingPaths(changes);
@@ -292,35 +298,30 @@ export const useAppStore = create<AppState>((set) => ({
 
   setRawMetadata: (tags) => set({ rawMetadata: tags }),
 
-  restoreDirectories: (dirs, currentDir) => set({ directoryList: dirs, currentDir }),
+  restoreDirectories: (dirs, currentDir, folderSelections) =>
+    set({ directoryList: dirs, currentDir, folderSelections }),
 }));
 
 const PERSIST_KEY = 'image-prompt-manager:directories';
 
-type SavedDirectories = Pick<AppState, 'directoryList' | 'currentDir'> & { selectedPath?: string | null };
+type SavedDirectories = Pick<AppState, 'directoryList' | 'currentDir' | 'folderSelections'>;
 
 function persistDirectories(data: SavedDirectories) {
   try {
-    localStorage.setItem(PERSIST_KEY, JSON.stringify(data));
+    const selectedPath = data.currentDir ? data.folderSelections[data.currentDir] ?? null : null;
+    localStorage.setItem(PERSIST_KEY, JSON.stringify({ ...data, selectedPath }));
   } catch {
     // Storage may be unavailable.
   }
 }
 
-export function persistLastView(previewPath: string | null, pendingPath?: string) {
+export function persistLastView(previewPath: string | null) {
   const state = useAppStore.getState();
-  const { directoryList, currentDir, batchSelectionAnchor, selectedPath, batchMode, batchSelectedPaths } = state;
-  if (!currentDir) return;
-
-  // Shift selects a range but keeps its first thumbnail as the anchor.
-  const active = batchMode
-    ? [pendingPath, selectedPath, batchSelectionAnchor].find(p => p && batchSelectedPaths.includes(p))
-    : pendingPath ?? batchSelectionAnchor ?? selectedPath;
-  const file = previewPath ?? active;
+  if (!state.currentDir) return;
   persistDirectories({
-    directoryList,
-    currentDir,
-    selectedPath: file && (state.totalImageCount === null || state.imagePaths.includes(file)) ? file : null,
+    directoryList: state.directoryList,
+    currentDir: state.currentDir,
+    folderSelections: rememberSelection(state, previewPath),
   });
 }
 
@@ -328,20 +329,24 @@ export function getPersistedDirectories(): SavedDirectories | null {
   try {
     const raw = localStorage.getItem(PERSIST_KEY);
     if (!raw) return null;
-    const data = JSON.parse(raw) as Partial<SavedDirectories>;
+    const data = JSON.parse(raw) as Partial<SavedDirectories> & { selectedPath?: string };
     if (!Array.isArray(data.directoryList)) return null;
-    return {
-      directoryList: data.directoryList,
-      currentDir: typeof data.currentDir === 'string' ? data.currentDir : null,
-      selectedPath: typeof data.selectedPath === 'string' ? data.selectedPath : null,
-    };
+    const directoryList = data.directoryList.filter(dir => typeof dir === 'string');
+    const currentDir = typeof data.currentDir === 'string' ? data.currentDir : null;
+    const folderSelections: Record<string, string> = {};
+    for (const dir of directoryList) {
+      // Older versions only stored selectedPath for the active directory.
+      const file = data.folderSelections?.[dir] ?? (dir === currentDir ? data.selectedPath : null);
+      if (typeof file === 'string' && file) folderSelections[dir] = file;
+    }
+    return { directoryList, currentDir, folderSelections };
   } catch {
     return null;
   }
 }
 
-useAppStore.subscribe(({ directoryList, currentDir }, previous) => {
+useAppStore.subscribe(({ directoryList, currentDir, folderSelections }, previous) => {
   if (directoryList !== previous.directoryList || currentDir !== previous.currentDir) {
-    persistDirectories({ directoryList, currentDir });
+    persistDirectories({ directoryList, currentDir, folderSelections });
   }
 });

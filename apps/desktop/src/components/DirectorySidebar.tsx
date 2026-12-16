@@ -36,7 +36,6 @@ export function DirectorySidebar() {
   const replaceDirectoryPath = useAppStore((s) => s.replaceDirectoryPath);
   const setCurrentDir = useAppStore((s) => s.setCurrentDir);
   useAppStore((s) => s.locale);
-  const resetOnDirChange = useAppStore((s) => s.resetOnDirChange);
   const setError = useAppStore((s) => s.setError);
 
   useEffect(() => {
@@ -61,7 +60,6 @@ export function DirectorySidebar() {
   const handleSelectDir = (dir: string) => {
     if (currentDir === dir) return;
     setCurrentDir(dir);
-    resetOnDirChange();
   };
 
   const handleStartRename = useCallback((dir: string) => {

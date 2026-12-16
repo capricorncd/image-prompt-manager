@@ -11,7 +11,7 @@ import { DeleteImageDialog } from './DeleteImageDialog';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
 import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
-import { useImageList, useVisibleImages, type ImageSort } from '../lib/image-list';
+import { revealImage, useImageList, useVisibleImages, type ImageSort } from '../lib/image-list';
 import { stars } from '../stores/image-ratings';
 
 const GAP = 8;
@@ -56,7 +56,7 @@ export function ImageGrid() {
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const { run, notice } = useFileActions();
-  const metadataRequest = useRef<{ path: string } | null>(null);
+  const listRequest = useRef(0);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
   const gridViewport = useRef<HTMLDivElement>(null);
@@ -69,26 +69,31 @@ export function ImageGrid() {
 
   useLayoutEffect(() => {
     function rememberView() {
-      persistLastView(viewer?.paths[viewer.index] ?? useImageList.getState().revealPath, metadataRequest.current?.path);
+      persistLastView(viewer?.paths[viewer.index] ?? useImageList.getState().revealPath);
     }
     window.addEventListener('beforeunload', rememberView);
     return () => window.removeEventListener('beforeunload', rememberView);
   }, [viewer]);
 
-  const loadPage = useCallback(async () => {
+  const loadPage = useCallback(async (restoreSelection = false) => {
     if (!currentDir || !window.electronAPI?.listImages) return;
+    const request = ++listRequest.current;
     setLoading(true);
     try {
       const { entries, total } = await window.electronAPI.listImages(currentDir);
-      if (useAppStore.getState().currentDir === currentDir) setImagePaths(entries, total);
+      const state = useAppStore.getState();
+      if (request !== listRequest.current || state.currentDir !== currentDir) return;
+      setImagePaths(entries, total);
+      const saved = state.folderSelections[currentDir];
+      if (restoreSelection && saved) revealImage(saved);
     } finally {
-      if (useAppStore.getState().currentDir === currentDir) setLoading(false);
+      if (request === listRequest.current && useAppStore.getState().currentDir === currentDir) setLoading(false);
     }
   }, [currentDir, setImagePaths, setLoading]);
 
   useEffect(() => {
     if (!currentDir) return;
-    loadPage();
+    loadPage(true);
   }, [currentDir, loadPage]);
 
   useEffect(() => {
@@ -140,17 +145,17 @@ export function ImageGrid() {
 
   const showMetadata = useCallback(async (path: string | null) => {
     if (!path) {
-      metadataRequest.current = null;
+      useAppStore.setState({ metadataRequest: null });
       selectImage(null, null);
       setRawMetadata({});
       return;
     }
     const request = { path };
-    metadataRequest.current = request;
+    useAppStore.setState({ metadataRequest: request });
     const requestedBatchMode = useAppStore.getState().batchMode;
     const isCurrent = () => {
       const state = useAppStore.getState();
-      return request === metadataRequest.current && state.currentDir === currentDir && state.batchMode === requestedBatchMode;
+      return request === state.metadataRequest && state.currentDir === currentDir && state.batchMode === requestedBatchMode;
     };
     try {
       const meta = await window.electronAPI.readImageMetadata(path);
@@ -162,7 +167,7 @@ export function ImageGrid() {
     } catch (error) {
       if (isCurrent()) useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
     } finally {
-      if (metadataRequest.current === request) metadataRequest.current = null;
+      if (useAppStore.getState().metadataRequest === request) useAppStore.setState({ metadataRequest: null });
     }
   }, [currentDir, selectImage, setRawMetadata]);
 
@@ -180,7 +185,7 @@ export function ImageGrid() {
   }, [imagePaths, selectThumbnail, showMetadata]);
 
   const changeBatchMode = useCallback((enabled: boolean) => {
-    metadataRequest.current = null;
+    useAppStore.setState({ metadataRequest: null });
     setBatchMode(enabled);
   }, [setBatchMode]);
 
@@ -233,13 +238,14 @@ export function ImageGrid() {
   const rowCount = Math.ceil(imagePaths.length / columnCount) || 1;
 
   useLayoutEffect(() => {
-    // Startup can request a selection before the current directory has been listed.
-    if (!revealPath || totalImageCount === null) return;
+    if (!revealPath) return;
     useImageList.setState({ revealPath: null });
     const index = imagePaths.indexOf(revealPath);
-    if (batchMode || index < 0) return;
+    if (index < 0) return;
 
-    selectThumbnail(revealPath, 'single', imagePaths);
+    if (!batchMode || !useAppStore.getState().batchSelectedPaths.includes(revealPath)) {
+      selectThumbnail(revealPath, 'single', imagePaths);
+    }
     // The grid's bottom padding is outside react-window's row bounds.
     const rowIndex = Math.floor(index / columnCount);
     const scrollTop = gridViewport.current?.scrollTop ?? 0;
@@ -248,9 +254,9 @@ export function ImageGrid() {
     }
 
     // Preserve unsaved fields when returning to the same image and ignore stale reads.
-    if (selectedPath === revealPath) metadataRequest.current = null;
+    if (selectedPath === revealPath) useAppStore.setState({ metadataRequest: null });
     else void showMetadata(revealPath);
-  }, [revealPath, totalImageCount, imagePaths, columnCount, rowHeight, gridHeight, batchMode, selectedPath, selectThumbnail, showMetadata]);
+  }, [revealPath, imagePaths, columnCount, rowHeight, gridHeight, batchMode, selectedPath, selectThumbnail, showMetadata]);
 
   const renderCell = useCallback(
     ({ columnIndex, rowIndex, style }: CellProps) => {
