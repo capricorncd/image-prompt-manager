@@ -1,6 +1,15 @@
+import { Box, Grid2X2, Mountain, Shapes, UserRound } from 'lucide-react';
 import type { SDImageMetadata, TimelineFields } from '../types/metadata';
 import { t } from '../i18n';
 import { MetadataField } from './MetadataField';
+
+const assetTypes = [
+  { value: 'character', icon: UserRound },
+  { value: 'scene', icon: Mountain },
+  { value: 'prop', icon: Box },
+  { value: 'grid_storyboard', icon: Grid2X2 },
+  { value: 'other', icon: Shapes },
+];
 
 interface Props {
   meta: SDImageMetadata;
@@ -47,7 +56,11 @@ export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }
               <MetadataField
                 key={key}
                 label={t('timeline.' + key)}
-                rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
+                rows={key === 'asset_type' ? undefined : key === 'asset_name' ? 1 : 3}
+                placeholder={key === 'asset_type' ? t('timeline.chooseType') : undefined}
+                choices={key === 'asset_type' ? assetTypes.map(type => ({
+                  ...type, label: t('timeline.type.' + type.value),
+                })) : undefined}
                 value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
                 onChange={value => editTimeline(key, value)}
               />

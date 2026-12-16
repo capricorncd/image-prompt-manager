@@ -287,7 +287,7 @@ function ImageEditor({
     function keydown(e: KeyboardEvent) {
       if (confirmDelete || e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
       if (e.key.startsWith('Arrow') && e.target instanceof HTMLElement &&
-        (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
+        (e.target.closest('input, textarea, select, [role="menu"]') || e.target.isContentEditable)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         leave(onClose);
