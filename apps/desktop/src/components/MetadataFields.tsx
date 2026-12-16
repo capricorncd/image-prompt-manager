@@ -55,43 +55,48 @@ export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }
           </div>
         </details>
       )}
-      <MetadataField
-        label={t('meta.userComment')} value={meta.userComment} onChange={userComment => update({ userComment })}
-        placeholder="User Comment" rows={3} className="min-h-[200px]"
-      />
-      <MetadataField
-        label={t('meta.prompt')} value={meta.prompt} onChange={prompt => update({ prompt })}
-        placeholder="Prompt" rows={3} className="min-h-[80px]"
-      />
-      <MetadataField
-        label={t('meta.negativePrompt')} value={meta.negativePrompt} onChange={negativePrompt => update({ negativePrompt })}
-        placeholder="Negative prompt" rows={2} className="min-h-[60px]"
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <MetadataField
-          label={t('meta.steps')} value={meta.steps} onChange={value => update({ steps: numOrNull(value) })}
-          type="number" min={1} placeholder="20"
-        />
-        <MetadataField
-          label={t('meta.cfg')} value={meta.cfgScale} onChange={value => update({ cfgScale: floatOrNull(value) })}
-          type="number" step={0.5} placeholder="7"
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <MetadataField
-          label={t('meta.seed')} value={meta.seed} onChange={value => update({ seed: numOrNull(value) })}
-          type="number" placeholder="-"
-        />
-        <MetadataField
-          label={t('meta.sampler')} value={meta.sampler} onChange={value => update({ sampler: value || null })}
-          placeholder="Euler a"
-        />
-      </div>
-      <MetadataField
-        label={t('meta.size')} value={meta.size} onChange={value => update({ size: value || null })}
-        placeholder="512x512"
-      />
-      <MetadataField label={t('meta.model')} value={meta.model} onChange={value => update({ model: value || null })} />
+      <details className="rounded border border-zinc-700 p-2">
+        <summary className="cursor-pointer text-sm text-zinc-200">{t('meta.otherParameters')}</summary>
+        <div className="mt-2 space-y-3">
+          <MetadataField
+            label={t('meta.userComment')} value={meta.userComment} onChange={userComment => update({ userComment })}
+            placeholder="User Comment" rows={3} className="min-h-[200px]"
+          />
+          <MetadataField
+            label={t('meta.prompt')} value={meta.prompt} onChange={prompt => update({ prompt })}
+            placeholder="Prompt" rows={3} className="min-h-[80px]"
+          />
+          <MetadataField
+            label={t('meta.negativePrompt')} value={meta.negativePrompt} onChange={negativePrompt => update({ negativePrompt })}
+            placeholder="Negative prompt" rows={2} className="min-h-[60px]"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <MetadataField
+              label={t('meta.steps')} value={meta.steps} onChange={value => update({ steps: numOrNull(value) })}
+              type="number" min={1} placeholder="20"
+            />
+            <MetadataField
+              label={t('meta.cfg')} value={meta.cfgScale} onChange={value => update({ cfgScale: floatOrNull(value) })}
+              type="number" step={0.5} placeholder="7"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <MetadataField
+              label={t('meta.seed')} value={meta.seed} onChange={value => update({ seed: numOrNull(value) })}
+              type="number" placeholder="-"
+            />
+            <MetadataField
+              label={t('meta.sampler')} value={meta.sampler} onChange={value => update({ sampler: value || null })}
+              placeholder="Euler a"
+            />
+          </div>
+          <MetadataField
+            label={t('meta.size')} value={meta.size} onChange={value => update({ size: value || null })}
+            placeholder="512x512"
+          />
+          <MetadataField label={t('meta.model')} value={meta.model} onChange={value => update({ model: value || null })} />
+        </div>
+      </details>
     </>
   );
 }
