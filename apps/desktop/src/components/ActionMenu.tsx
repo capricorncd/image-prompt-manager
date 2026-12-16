@@ -37,16 +37,24 @@ export function ActionMenu({ target, actions, onDismiss }: Props) {
     menu.querySelector('button')?.focus({ preventScroll: true });
 
     const close = () => onDismiss(null);
+    function onScroll(e: Event) {
+      // A scroll that revealed the button can be delivered after the menu opens.
+      if (!point && e.target instanceof Element && e.target.contains(trigger)) {
+        const current = trigger.getBoundingClientRect();
+        if (current.top === rect.top && current.left === rect.left) return;
+      }
+      close();
+    }
     function outside(e: PointerEvent) {
       if (e.target instanceof Node && !menu.contains(e.target) && (point || !trigger.contains(e.target))) close();
     }
     window.addEventListener('pointerdown', outside, true);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
     return () => {
       window.removeEventListener('pointerdown', outside, true);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('blur', close);
     };
