@@ -4,7 +4,10 @@ import { renameImages } from './services/batch-rename.js';
 import { transferImages } from './services/image-transfer.js';
 import { BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
 import fs from 'fs';
-import { hasEditHistory, historyDir, readEditableImage, saveEditedImage, restoreEditedImage, withImageLock } from './services/image-edit.js';
+import {
+  hasEditHistory, historyDir, imageRevision, readEditableImage, saveEditedImage,
+  restoreEditedImage, verifyRevision, withImageLock,
+} from './services/image-edit.js';
 import type { ImageRecipe, ImageSaveMode } from './types/image-edit.js';
 import { revealFile } from './services/reveal-file.js';
 import path from 'path';
@@ -16,7 +19,7 @@ import {
   getEmptyParameters,
 } from './services/metadata-service.js';
 import { isImageFile, listImageFiles, listDirectories, watchDirectory, isPathUnderBase } from './services/file-service.js';
-import type { SDImageMetadata, PNGMetadata } from './types/metadata.js';
+import type { MetadataWriteResult, SDImageMetadata, PNGMetadata } from './types/metadata.js';
 import { addOpenedRoot, removeOpenedRoot, getOpenedRoots, validatePathUnderRoot } from './shared-state.js';
 
 const unwatchFns = new Map<string, () => Promise<void>>();
@@ -364,16 +367,21 @@ export function registerIpcHandlers(): void {
     async (
       _,
       filePath: string,
-      meta: SDImageMetadata
-    ): Promise<{ ok: boolean; error?: string; meta?: PNGMetadata | null }> => {
+      meta: SDImageMetadata,
+      expectedRevision?: string
+    ): Promise<MetadataWriteResult> => {
       if (!validateUnderRoot(filePath)) {
         return { ok: false, error: '路径不在当前工作目录内' };
       }
       try {
         const resolved = path.resolve(filePath);
-        await writeImageInfo(resolved, meta);
-        const readBack = await readImageInfo(resolved);
-        return { ok: true, meta: readBack };
+        return await withImageLock(resolved, async () => {
+          if (expectedRevision !== undefined) await verifyRevision(resolved, expectedRevision);
+          await writeImageInfo(resolved, meta);
+          // The viewer can keep its current crop and use the new revision for the next edit.
+          const revision = expectedRevision === undefined ? undefined : await imageRevision(resolved);
+          return { ok: true, meta: await readImageInfo(resolved), revision };
+        });
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }

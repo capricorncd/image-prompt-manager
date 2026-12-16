@@ -46,3 +46,10 @@ export interface PNGMetadata {
   tags: Record<string, unknown>;
   parameters: SDImageMetadata;
 }
+
+export interface MetadataWriteResult {
+  ok: boolean;
+  error?: string;
+  meta?: PNGMetadata;
+  revision?: string;
+}

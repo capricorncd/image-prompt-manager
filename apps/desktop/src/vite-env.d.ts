@@ -41,8 +41,9 @@ declare global {
       ): Promise<{ ok: boolean; error?: string }>;
       writeImageMetadata(
         filePath: string,
-        meta: SDImageMetadata
-      ): Promise<{ ok: boolean; error?: string; meta?: PNGMetadata | null }>;
+        meta: SDImageMetadata,
+        expectedRevision?: string
+      ): Promise<import('../electron/types/metadata').MetadataWriteResult>;
       onDirChanged(
         callback: (payload: { event: 'add' | 'unlink' | 'change'; fullPath: string }) => void
       ): () => void;

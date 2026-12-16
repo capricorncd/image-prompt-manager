@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { Copy, FlipHorizontal2, Folder, FolderOpen, RectangleHorizontal, RectangleVertical, RotateCcwSquare, Trash2, X } from 'lucide-react';
+import {
+  Copy, FlipHorizontal2, Folder, FolderOpen, PanelRight, PanelRightClose,
+  RectangleHorizontal, RectangleVertical, RotateCcwSquare, Trash2, X,
+} from 'lucide-react';
 import type { EditableImage, ImageRecipe, ImageSaveMode } from '../../electron/types/image-edit';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
@@ -22,6 +25,7 @@ import type { Crop, Handle, Preset, Size } from '../lib/image-crop';
 import { DeleteImageDialog } from './DeleteImageDialog';
 import { useFileActions } from './useFileActions';
 import { ImageRating } from './ImageRating';
+import { PreviewImageInfo, usePreviewInfo } from './PreviewImageInfo';
 
 interface Props {
   open: boolean;
@@ -85,6 +89,15 @@ export function LargeImageModal(props: Props) {
 }
 
 const saveModeKey = 'image-prompt-manager:save-mode';
+const infoOpenKey = 'image-prompt-manager:preview-info-open';
+
+function readInfoOpen() {
+  try {
+    return localStorage.getItem(infoOpenKey) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function readSaveMode(): ImageSaveMode {
   try {
@@ -96,6 +109,16 @@ function readSaveMode(): ImageSaveMode {
 
 function OpenImageModal(props: Props & { path: string }) {
   const [saveMode, setSaveMode] = useState(readSaveMode);
+  const [infoOpen, setInfoOpen] = useState(readInfoOpen);
+
+  function changeInfoOpen(open: boolean) {
+    setInfoOpen(open);
+    try {
+      localStorage.setItem(infoOpenKey, String(open));
+    } catch {
+      // Keep the panel usable for this viewer session.
+    }
+  }
 
   function changeSaveMode(mode: ImageSaveMode) {
     setSaveMode(mode);
@@ -107,7 +130,16 @@ function OpenImageModal(props: Props & { path: string }) {
     }
   }
 
-  return <ImageEditor key={props.path} {...props} saveMode={saveMode} onSaveModeChange={changeSaveMode} />;
+  return (
+    <ImageEditor
+      key={props.path}
+      {...props}
+      saveMode={saveMode}
+      onSaveModeChange={changeSaveMode}
+      infoOpen={infoOpen}
+      onInfoOpenChange={changeInfoOpen}
+    />
+  );
 }
 
 function ImageEditor({
@@ -122,7 +154,17 @@ function ImageEditor({
   onDeleted,
   saveMode,
   onSaveModeChange,
-}: Props & { path: string; saveMode: ImageSaveMode; onSaveModeChange: (mode: ImageSaveMode) => void }) {
+  infoOpen,
+  onInfoOpenChange,
+}: Props & {
+  path: string;
+  saveMode: ImageSaveMode;
+  onSaveModeChange: (mode: ImageSaveMode) => void;
+  infoOpen: boolean;
+  onInfoOpenChange: (open: boolean) => void;
+}) {
+  const info = usePreviewInfo(path, infoOpen);
+  const infoLabel = t(infoOpen ? 'preview.hide' : 'preview.show');
   const [source, setSource] = useState<{ element: HTMLImageElement; data: EditableImage } | null>(null);
   const [recipe, setRecipe] = useState<ImageRecipe>(() => initial(blank));
   const [baseline, setBaseline] = useState<ImageRecipe>(() => initial(blank));
@@ -206,8 +248,33 @@ function ImageEditor({
     revealAfterPreview(path);
   }
 
+  function confirmDiscardInfo() {
+    if (!info.dirty || window.confirm(t('preview.discard'))) return true;
+    onInfoOpenChange(true);
+    return false;
+  }
+
+  async function saveInfo() {
+    if (!source || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    try {
+      const revision = await info.save(source.data.revision);
+      if (revision) {
+        setSource({ ...source, data: { ...source.data, revision } });
+        useAppStore.getState().setImageRevision(path, revision);
+      }
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
   function leave(action?: () => void, mode: ImageSaveMode = 'recoverable') {
     if (!action || locked.current) return;
+    // Closing on the same photo leaves an untouched draft in the main details panel.
+    const keepsDraft = action === onClose && info.draft === useAppStore.getState().editedMetadata;
+    if (!keepsDraft && !confirmDiscardInfo()) return;
     if (editable && hasPendingEdits) {
       if (mode === 'permanent' && !window.confirm(t('edit.confirmOverwrite') + '\n\n' + (title ?? path))) return;
       void commit(mode, action);
@@ -219,6 +286,8 @@ function ImageEditor({
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (confirmDelete || e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (e.key.startsWith('Arrow') && e.target instanceof HTMLElement &&
+        (e.target.matches('input, textarea, select') || e.target.isContentEditable)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         leave(onClose);
@@ -299,7 +368,8 @@ function ImageEditor({
   }
   async function commit(mode: ImageSaveMode | 'restore', afterSave?: () => void) {
     const restore = mode === 'restore';
-    if (!source || locked.current || (restore && !window.confirm(t('edit.restoreConfirm')))) return;
+    if (!source || locked.current) return;
+    if (restore && (!confirmDiscardInfo() || !window.confirm(t('edit.restoreConfirm')))) return;
     locked.current = true;
     setBusy(true);
     setMessage('');
@@ -308,6 +378,7 @@ function ImageEditor({
       const next = restore ? initial(imageSize) : nextRecipe;
       if (restore) {
         revision = await window.electronAPI.restoreEditedImage(path, source.data.revision);
+        info.reloadAfterRestore();
       } else {
         const canvas = drawEditedImage(source.element, recipe, next.crop);
         const blob = await new Promise<Blob>((resolve, reject) =>
@@ -354,10 +425,10 @@ function ImageEditor({
       aria-labelledby="large-image-title"
     >
       <section
-        className="flex h-[94vh] w-[94vw] max-w-[1800px] min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-xl"
+        className="grid h-[94vh] w-[94vw] max-w-[1800px] min-w-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto_auto] overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center border-b border-zinc-700 px-3">
+        <header className="col-span-2 grid h-12 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center border-b border-zinc-700 px-3">
           <span className="text-xs text-zinc-400 tabular-nums">
             {index >= 0 && count > 0 ? `${index + 1} / ${count}` : ''}
           </span>
@@ -372,6 +443,20 @@ function ImageEditor({
             <ImageRating file={path} />
             <button
               type="button"
+              title={infoLabel}
+              aria-label={infoLabel}
+              aria-expanded={infoOpen}
+              aria-controls="preview-image-info"
+              onClick={() => onInfoOpenChange(!infoOpen)}
+              className={cn(
+                'rounded p-1.5 hover:bg-zinc-700 focus-visible:outline-emerald-400',
+                infoOpen ? 'text-emerald-300' : 'text-zinc-400 hover:text-zinc-100'
+              )}
+            >
+              {infoOpen ? <PanelRightClose size={18} /> : <PanelRight size={18} />}
+            </button>
+            <button
+              type="button"
               className="rounded p-1.5 text-zinc-400 hover:bg-zinc-700"
               aria-label={t('meta.close')}
               disabled={busy}
@@ -383,7 +468,7 @@ function ImageEditor({
         </header>
         <div
           ref={host}
-          className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950"
+          className="relative col-start-1 row-start-2 flex min-h-0 min-w-0 items-center justify-center overflow-hidden bg-zinc-950"
         >
           {source ? (
             <div
@@ -459,7 +544,7 @@ function ImageEditor({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center justify-end bg-zinc-950 px-3 pb-1">
+        <div className="col-start-1 row-start-3 flex items-center justify-end bg-zinc-950 px-3 pb-1">
           {fileSize && (
             <span className="mr-auto text-xs text-zinc-400 tabular-nums">
               {fileSize.width} × {fileSize.height} px
@@ -482,7 +567,8 @@ function ImageEditor({
             <Trash2 size={18} aria-hidden="true" />
           </button>
         </div>
-        <footer className="flex shrink-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
+        <PreviewImageInfo info={info} disabled={busy || !source} onSave={saveInfo} />
+        <footer className="col-span-2 row-start-4 flex min-w-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
           <fieldset
             disabled={!editable || busy}
             className={cn('flex min-w-0 flex-1 items-center gap-1 overflow-x-auto disabled:opacity-45', !source && 'invisible')}
@@ -568,7 +654,7 @@ function ImageEditor({
         </footer>
         {notice}
         {confirmDelete && (
-          <DeleteImageDialog file={path} unsavedEdits={editable && hasPendingEdits}
+          <DeleteImageDialog file={path} unsavedEdits={info.dirty || (editable && hasPendingEdits)}
             onClose={() => setConfirmDelete(false)} onDeleted={onDeleted ?? dismiss} />
         )}
       </section>

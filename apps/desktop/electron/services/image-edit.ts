@@ -185,7 +185,11 @@ function validateRecipe(recipe: ImageRecipe) {
     throw new Error('Invalid crop');
 }
 
-async function verifyRevision(file: string, expected: string) {
+export async function imageRevision(file: string) {
+  return digest(await fs.readFile(file));
+}
+
+export async function verifyRevision(file: string, expected: string) {
   const bytes = await fs.readFile(file);
   if (digest(bytes) !== expected) throw new Error('Image changed on disk. Reopen it before saving.');
   return bytes;

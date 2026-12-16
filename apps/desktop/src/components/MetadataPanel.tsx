@@ -2,12 +2,13 @@ import { numberedImageStem } from '../../shared/image-name';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Save, Copy, X, ImageIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
-import type { SDImageMetadata, TimelineFields } from '../types/metadata';
+import type { SDImageMetadata } from '../types/metadata';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { BatchRenameButton } from './BatchRenameButton';
 import { LargeImageModal } from './LargeImageModal';
 import { ImageRating } from './ImageRating';
+import { MetadataFields } from './MetadataFields';
 import { MetadataField } from './MetadataField';
 import { useVisibleImages } from '../lib/image-list';
 import { updateRatingPaths } from '../stores/image-ratings';
@@ -26,16 +27,6 @@ function emptyMeta(): SDImageMetadata {
     raw: '',
     userComment: '',
   };
-}
-
-function numOrNull(s: string): number | null {
-  const n = parseInt(s, 10);
-  return Number.isNaN(n) ? null : n;
-}
-
-function floatOrNull(s: string): number | null {
-  const n = parseFloat(s);
-  return Number.isNaN(n) ? null : n;
 }
 
 function getBasename(filePath: string): string {
@@ -95,13 +86,6 @@ export function MetadataPanel() {
   useEffect(() => {
     if (selectedPath && !batchMode) setEditableFilename(getBasenameWithoutExt(selectedPath));
   }, [selectedPath, batchMode]);
-
-  const update = useCallback(
-    (patch: Partial<SDImageMetadata>) => {
-      setEditedMetadata(meta ? { ...meta, ...patch, standardEdited: true } : null);
-    },
-    [meta, setEditedMetadata]
-  );
 
   useEffect(() => {
     if (toast) {
@@ -349,16 +333,6 @@ export function MetadataPanel() {
     );
   }
 
-  const timelineFields: (keyof TimelineFields)[] = [
-    'generation_prompt', 'setting_description', 'consistency_constraints', 'asset_name', 'asset_type',
-  ];
-  function editTimeline(key: keyof TimelineFields, value: string) {
-    const edits = { ...meta.timelineEdits };
-    if (!batchMode && value === (meta.timeline?.[key] ?? '')) delete edits[key];
-    else edits[key] = value;
-    setEditedMetadata({ ...meta, timelineEdits: Object.keys(edits).length ? edits : undefined });
-  }
-
   return (
     <aside className="relative flex w-80 shrink-0 flex-col border-l border-zinc-700 bg-zinc-900/80">
       <div className="flex h-12 w-full shrink-0 items-center justify-between border-b border-zinc-700 p-3">
@@ -471,62 +445,14 @@ export function MetadataPanel() {
             <span>{String(rawMetadata.FileSize ?? '')}</span>
           </div>
         </div>
-        {meta.timelineError && (
-          <p role="alert" className="text-xs text-amber-300">{t('timeline.readError')} {meta.timelineError}</p>
-        )}
-        {(meta.timeline || (batchMode && orderedBatchSelectedPaths.length > 0 && orderedBatchSelectedPaths.every(p => /\.(png|jpe?g|webp|gif|tiff?)$/i.test(p)))) && !meta.timelineError && (
-          <details key={selectedPath} open={meta.timeline?.present || undefined} className="rounded border border-zinc-700 p-2">
-            <summary className="cursor-pointer text-sm text-zinc-200">ComfyUI Timeline</summary>
-            <div className="mt-2 space-y-2">
-              {timelineFields.map(key => (
-                <MetadataField
-                  key={key}
-                  label={t('timeline.' + key)}
-                  rows={key === 'asset_name' || key === 'asset_type' ? 1 : 3}
-                  value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
-                  onChange={value => editTimeline(key, value)}
-                />
-              ))}
-            </div>
-          </details>
-        )}
-        <MetadataField
-          label={t('meta.userComment')} value={meta.userComment} onChange={userComment => update({ userComment })}
-          placeholder="User Comment" rows={3} className="min-h-[200px]"
+        <MetadataFields
+          key={selectedPath}
+          meta={meta}
+          onChange={setEditedMetadata}
+          batchMode={batchMode}
+          allowBatchTimeline={orderedBatchSelectedPaths.length > 0 &&
+            orderedBatchSelectedPaths.every(p => /\.(png|jpe?g|webp|gif|tiff?)$/i.test(p))}
         />
-        <MetadataField
-          label={t('meta.prompt')} value={meta.prompt} onChange={prompt => update({ prompt })}
-          placeholder="Prompt" rows={3} className="min-h-[80px]"
-        />
-        <MetadataField
-          label={t('meta.negativePrompt')} value={meta.negativePrompt} onChange={negativePrompt => update({ negativePrompt })}
-          placeholder="Negative prompt" rows={2} className="min-h-[60px]"
-        />
-        <div className="grid grid-cols-2 gap-2">
-          <MetadataField
-            label={t('meta.steps')} value={meta.steps} onChange={value => update({ steps: numOrNull(value) })}
-            type="number" min={1} placeholder="20"
-          />
-          <MetadataField
-            label={t('meta.cfg')} value={meta.cfgScale} onChange={value => update({ cfgScale: floatOrNull(value) })}
-            type="number" step={0.5} placeholder="7"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <MetadataField
-            label={t('meta.seed')} value={meta.seed} onChange={value => update({ seed: numOrNull(value) })}
-            type="number" placeholder="-"
-          />
-          <MetadataField
-            label={t('meta.sampler')} value={meta.sampler} onChange={value => update({ sampler: value || null })}
-            placeholder="Euler a"
-          />
-        </div>
-        <MetadataField
-          label={t('meta.size')} value={meta.size} onChange={value => update({ size: value || null })}
-          placeholder="512x512"
-        />
-        <MetadataField label={t('meta.model')} value={meta.model} onChange={value => update({ model: value || null })} />
       </div>
       <div className="flex flex-col gap-2 border-t border-zinc-700 p-3">
         <button
