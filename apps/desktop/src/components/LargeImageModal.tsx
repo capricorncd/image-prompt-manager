@@ -89,14 +89,52 @@ export function LargeImageModal(props: Props) {
 }
 
 const saveModeKey = 'image-prompt-manager:save-mode';
-const infoOpenKey = 'image-prompt-manager:preview-info-open';
 
-function readInfoOpen() {
-  try {
-    return localStorage.getItem(infoOpenKey) === 'true';
-  } catch {
-    return false;
+function useViewerFlag(key: string) {
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(key) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  function change(next: boolean) {
+    setEnabled(next);
+    try {
+      localStorage.setItem(key, String(next));
+    } catch {
+      // Keep the current viewer usable if local storage is unavailable.
+    }
   }
+
+  return [enabled, change] as const;
+}
+
+function ViewerSwitch({ label, checked, disabled, onChange }: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="inline-flex shrink-0 items-center gap-2 rounded px-1 py-1.5 text-xs text-zinc-300 focus-visible:outline-emerald-400 disabled:opacity-40"
+    >
+      <span aria-hidden="true" className={cn(
+        'flex h-4 w-7 items-center rounded-full p-0.5',
+        checked ? 'bg-emerald-600' : 'bg-zinc-600'
+      )}>
+        <span className={cn('size-3 rounded-full bg-white transition-transform', checked && 'translate-x-3')} />
+      </span>
+      {label}
+    </button>
+  );
 }
 
 function readSaveMode(): ImageSaveMode {
@@ -109,16 +147,8 @@ function readSaveMode(): ImageSaveMode {
 
 function OpenImageModal(props: Props & { path: string }) {
   const [saveMode, setSaveMode] = useState(readSaveMode);
-  const [infoOpen, setInfoOpen] = useState(readInfoOpen);
-
-  function changeInfoOpen(open: boolean) {
-    setInfoOpen(open);
-    try {
-      localStorage.setItem(infoOpenKey, String(open));
-    } catch {
-      // Keep the panel usable for this viewer session.
-    }
-  }
+  const [infoOpen, changeInfoOpen] = useViewerFlag('image-prompt-manager:preview-info-open');
+  const [editMode, changeEditMode] = useViewerFlag('image-prompt-manager:preview-edit-mode');
 
   function changeSaveMode(mode: ImageSaveMode) {
     setSaveMode(mode);
@@ -134,6 +164,8 @@ function OpenImageModal(props: Props & { path: string }) {
     <ImageEditor
       key={props.path}
       {...props}
+      editMode={editMode}
+      onEditModeChange={changeEditMode}
       saveMode={saveMode}
       onSaveModeChange={changeSaveMode}
       infoOpen={infoOpen}
@@ -152,12 +184,16 @@ function ImageEditor({
   total,
   onClose: dismiss,
   onDeleted,
+  editMode,
+  onEditModeChange,
   saveMode,
   onSaveModeChange,
   infoOpen,
   onInfoOpenChange,
 }: Props & {
   path: string;
+  editMode: boolean;
+  onEditModeChange: (enabled: boolean) => void;
   saveMode: ImageSaveMode;
   onSaveModeChange: (mode: ImageSaveMode) => void;
   infoOpen: boolean;
@@ -195,12 +231,15 @@ function ImageEditor({
     : blank;
   const size = orientedSize(imageSize, recipe.turns);
   const fileSize = source ? source.data.appliedSize ?? imageSize : null;
-  const scale = Math.min(viewport.width / size.width, viewport.height / size.height, 1);
   const nextRecipe = { ...recipe, crop: pixelCrop(recipe.crop, size) };
   const dirty = JSON.stringify(nextRecipe) !== JSON.stringify(baseline);
-  const hasPendingEdits = dirty || Boolean(source?.data.hasUnappliedDraft);
-  const transform = imageMatrix(imageSize, recipe);
+  const hasPendingEdits = dirty || (editMode && Boolean(source?.data.hasUnappliedDraft));
   const editable = Boolean(source?.data.editable);
+  const editing = editMode && editable;
+  // The source may be the original backup. Preview only the crop, without discarding pending changes.
+  const frame = editing ? { x: 0, y: 0, ...size } : nextRecipe.crop;
+  const scale = Math.min(viewport.width / frame.width, viewport.height / frame.height, 1);
+  const [a, b, c, d, tx, ty] = imageMatrix(imageSize, recipe);
 
   useLayoutEffect(() => {
     const el = host.current;
@@ -291,9 +330,9 @@ function ImageEditor({
       if (e.key === 'Escape') {
         e.preventDefault();
         leave(onClose);
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      } else if (editing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
-        if (!editable || locked.current || dragging || e.repeat) return;
+        if (locked.current || dragging || e.repeat) return;
         const preset = recipe.preset as Preset;
         if (e.key === 'ArrowUp') {
           choose(preset, !recipe.portrait);
@@ -339,7 +378,7 @@ function ImageEditor({
     });
   }
   function begin(e: ReactPointerEvent, handle: Handle) {
-    if (busy || !editable || e.button !== 0 || !stage.current) return;
+    if (busy || !editing || e.button !== 0 || !stage.current) return;
     e.preventDefault();
     e.stopPropagation();
     stage.current.setPointerCapture(e.pointerId);
@@ -474,7 +513,7 @@ function ImageEditor({
             <div
               ref={stage}
               className="relative touch-none overflow-hidden select-none"
-              style={{ width: size.width * scale, height: size.height * scale }}
+              style={{ width: frame.width * scale, height: frame.height * scale }}
               onPointerMove={move}
               onPointerUp={end}
               onPointerCancel={end}
@@ -488,10 +527,10 @@ function ImageEditor({
                 style={{
                   width: imageSize.width * scale,
                   height: imageSize.height * scale,
-                  transform: `matrix(${[...transform.slice(0, 4), transform[4] * scale, transform[5] * scale].join(',')})`,
+                  transform: `matrix(${a}, ${b}, ${c}, ${d}, ${(tx - frame.x) * scale}, ${(ty - frame.y) * scale})`,
                 }}
               />
-              {editable && (
+              {editing && (
                 <div
                   aria-label={t('edit.move')}
                   data-crop
@@ -535,7 +574,7 @@ function ImageEditor({
           ) : (
             <span className="text-sm text-zinc-400">{t(failed ? 'edit.failed' : 'edit.loading')}</span>
           )}
-          {(message || (source && !editable)) && (
+          {(message || (editMode && source && !editable)) && (
             <div
               role="status"
               className="pointer-events-none absolute bottom-2 max-w-[95%] rounded bg-zinc-900/95 px-3 py-1 text-center text-xs text-zinc-200"
@@ -544,11 +583,29 @@ function ImageEditor({
             </div>
           )}
         </div>
-        <div className="col-start-1 row-start-3 flex items-center justify-end bg-zinc-950 px-3 pb-1">
-          {fileSize && (
-            <span className="mr-auto text-xs text-zinc-400 tabular-nums">
-              {fileSize.width} × {fileSize.height} px
-            </span>
+        <div className="col-start-1 row-start-3 flex min-w-0 flex-wrap items-center bg-zinc-950 px-3 pb-1">
+          <div className="mr-auto flex items-center gap-3">
+            <ViewerSwitch
+              label={t('edit.mode')}
+              checked={editMode}
+              disabled={busy || dragging}
+              onChange={onEditModeChange}
+            />
+            {fileSize && (
+              <span className="text-xs text-zinc-400 tabular-nums">
+                {fileSize.width} × {fileSize.height} px
+              </span>
+            )}
+          </div>
+          {source?.data.recipe && (
+            <button
+              type="button"
+              className="shrink-0 rounded px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
+              disabled={busy || dragging}
+              onClick={() => void commit('restore')}
+            >
+              {t('edit.restore')}
+            </button>
           )}
           <button type="button" aria-label={t('grid.revealFile')} title={t('grid.revealFile')}
             onClick={() => run(() => window.electronAPI.revealImage(path))}
@@ -568,90 +625,72 @@ function ImageEditor({
           </button>
         </div>
         <PreviewImageInfo info={info} disabled={busy || !source} onSave={saveInfo} />
-        <footer className="col-span-2 row-start-4 flex min-w-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
-          <fieldset
-            disabled={!editable || busy}
-            className={cn('flex min-w-0 flex-1 items-center gap-1 overflow-x-auto disabled:opacity-45', !source && 'invisible')}
-          >
-            <Tool label={t('edit.flip')} onClick={flip}>
-              <FlipHorizontal2 size={18} />
-            </Tool>
-            <Tool label={t('edit.rotate')} onClick={rotate}>
-              <RotateCcwSquare size={18} />
-            </Tool>
-            {divider}
-            <Tool
-              label={t('edit.portrait')}
-              active={recipe.portrait}
-              onClick={() => choose(recipe.preset as Preset, true)}
+        {editMode && (
+          <footer className="col-span-2 row-start-4 flex min-w-0 items-center gap-2 border-t border-zinc-700 px-3 py-2">
+            <fieldset
+              disabled={!editable || busy}
+              className={cn('flex min-w-0 flex-1 items-center gap-1 overflow-x-auto disabled:opacity-45', !source && 'invisible')}
             >
-              <RectangleVertical size={18} />
-            </Tool>
-            <Tool
-              label={t('edit.landscape')}
-              active={!recipe.portrait}
-              onClick={() => choose(recipe.preset as Preset, false)}
-            >
-              <RectangleHorizontal size={18} />
-            </Tool>
-            {divider}
-            {cropOptions.map((p) => {
-              const label = p === 'free' ? t('edit.free') : presetDimensions(p, recipe.portrait).join(':');
-              return (
-                <Tool
-                  key={p}
-                  label={label}
-                  active={recipe.preset === p}
-                  onClick={() => choose(p, recipe.portrait)}
-                >
-                  {label}
-                </Tool>
-              );
-            })}
-          </fieldset>
-          {source?.data.recipe && (
+              <Tool label={t('edit.flip')} onClick={flip}>
+                <FlipHorizontal2 size={18} />
+              </Tool>
+              <Tool label={t('edit.rotate')} onClick={rotate}>
+                <RotateCcwSquare size={18} />
+              </Tool>
+              {divider}
+              <Tool
+                label={t('edit.portrait')}
+                active={recipe.portrait}
+                onClick={() => choose(recipe.preset as Preset, true)}
+              >
+                <RectangleVertical size={18} />
+              </Tool>
+              <Tool
+                label={t('edit.landscape')}
+                active={!recipe.portrait}
+                onClick={() => choose(recipe.preset as Preset, false)}
+              >
+                <RectangleHorizontal size={18} />
+              </Tool>
+              {divider}
+              {cropOptions.map((p) => {
+                const label = p === 'free' ? t('edit.free') : presetDimensions(p, recipe.portrait).join(':');
+                return (
+                  <Tool
+                    key={p}
+                    label={label}
+                    active={recipe.preset === p}
+                    onClick={() => choose(p, recipe.portrait)}
+                  >
+                    {label}
+                  </Tool>
+                );
+              })}
+            </fieldset>
+            <ViewerSwitch
+              label={t('edit.overwrite')}
+              checked={saveMode === 'permanent'}
+              disabled={!editable || busy}
+              onChange={overwrite => onSaveModeChange(overwrite ? 'permanent' : 'recoverable')}
+            />
             <button
               type="button"
-              className="shrink-0 rounded px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
-              disabled={busy}
-              onClick={() => void commit('restore')}
+              className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-sm text-white disabled:opacity-40"
+              disabled={!editable || busy || (!hasPendingEdits && !(saveMode === 'permanent' && source?.data.recipe))}
+              onClick={() => void commit(saveMode)}
             >
-              {t('edit.restore')}
+              {t('meta.save')}
             </button>
-          )}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={saveMode === 'permanent'}
-            disabled={!editable || busy}
-            onClick={() => onSaveModeChange(saveMode === 'permanent' ? 'recoverable' : 'permanent')}
-            className="inline-flex shrink-0 items-center gap-2 rounded px-1 py-1.5 text-xs text-zinc-300 focus-visible:outline-emerald-400 disabled:opacity-40"
-          >
-            <span aria-hidden="true" className={cn(
-              'flex h-4 w-7 items-center rounded-full p-0.5',
-              saveMode === 'permanent' ? 'bg-emerald-600' : 'bg-zinc-600'
-            )}>
-              <span className={cn('size-3 rounded-full bg-white transition-transform', saveMode === 'permanent' && 'translate-x-3')} />
-            </span>
-            {t('edit.overwrite')}
-          </button>
-          <button
-            type="button"
-            className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-sm text-white disabled:opacity-40"
-            disabled={!editable || busy || (!hasPendingEdits && !(saveMode === 'permanent' && source?.data.recipe))}
-            onClick={() => void commit(saveMode)}
-          >
-            {t('meta.save')}
-          </button>
-          <button
-            type="button"
-            className="shrink-0 rounded bg-zinc-700 px-3 py-1.5 text-sm text-zinc-100 enabled:hover:bg-zinc-600 disabled:opacity-40"
-            disabled={!editable || busy || dragging || !dirty}
-            onClick={resetEdits}
-          >
-            {t('edit.reset')}
-          </button>
-        </footer>
+            <button
+              type="button"
+              className="shrink-0 rounded bg-zinc-700 px-3 py-1.5 text-sm text-zinc-100 enabled:hover:bg-zinc-600 disabled:opacity-40"
+              disabled={!editable || busy || dragging || !dirty}
+              onClick={resetEdits}
+            >
+              {t('edit.reset')}
+            </button>
+          </footer>
+        )}
         {notice}
         {confirmDelete && (
           <DeleteImageDialog file={path} unsavedEdits={info.dirty || (editable && hasPendingEdits)}
