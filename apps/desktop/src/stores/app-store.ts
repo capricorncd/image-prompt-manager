@@ -297,40 +297,51 @@ export const useAppStore = create<AppState>((set) => ({
 
 const PERSIST_KEY = 'image-prompt-manager:directories';
 
-/** 持久化目录列表与当前目录到 localStorage */
-function persistDirectories(state: { directoryList: string[]; currentDir: string | null }) {
+type SavedDirectories = Pick<AppState, 'directoryList' | 'currentDir'> & { selectedPath?: string | null };
+
+function persistDirectories(data: SavedDirectories) {
   try {
-    localStorage.setItem(
-      PERSIST_KEY,
-      JSON.stringify({ directoryList: state.directoryList, currentDir: state.currentDir })
-    );
+    localStorage.setItem(PERSIST_KEY, JSON.stringify(data));
   } catch {
-    // ignore
+    // Storage may be unavailable.
   }
 }
 
-/** 从 localStorage 读取已保存的目录列表 */
-export function getPersistedDirectories(): { directoryList: string[]; currentDir: string | null } | null {
+export function persistLastView(previewPath: string | null, pendingPath?: string) {
+  const state = useAppStore.getState();
+  const { directoryList, currentDir, batchSelectionAnchor, selectedPath, batchMode, batchSelectedPaths } = state;
+  if (!currentDir) return;
+
+  // Shift selects a range but keeps its first thumbnail as the anchor.
+  const active = batchMode
+    ? [pendingPath, selectedPath, batchSelectionAnchor].find(p => p && batchSelectedPaths.includes(p))
+    : pendingPath ?? batchSelectionAnchor ?? selectedPath;
+  const file = previewPath ?? active;
+  persistDirectories({
+    directoryList,
+    currentDir,
+    selectedPath: file && (state.totalImageCount === null || state.imagePaths.includes(file)) ? file : null,
+  });
+}
+
+export function getPersistedDirectories(): SavedDirectories | null {
   try {
     const raw = localStorage.getItem(PERSIST_KEY);
     if (!raw) return null;
-    const data = JSON.parse(raw) as { directoryList?: string[]; currentDir?: string | null };
+    const data = JSON.parse(raw) as Partial<SavedDirectories>;
     if (!Array.isArray(data.directoryList)) return null;
     return {
       directoryList: data.directoryList,
-      currentDir: data.currentDir ?? null,
+      currentDir: typeof data.currentDir === 'string' ? data.currentDir : null,
+      selectedPath: typeof data.selectedPath === 'string' ? data.selectedPath : null,
     };
   } catch {
     return null;
   }
 }
 
-let lastPersisted: string | null = null;
-useAppStore.subscribe((state) => {
-  const payload = { directoryList: state.directoryList, currentDir: state.currentDir };
-  const key = JSON.stringify(payload);
-  if (key !== lastPersisted) {
-    lastPersisted = key;
-    persistDirectories(payload);
+useAppStore.subscribe(({ directoryList, currentDir }, previous) => {
+  if (directoryList !== previous.directoryList || currentDir !== previous.currentDir) {
+    persistDirectories({ directoryList, currentDir });
   }
 });

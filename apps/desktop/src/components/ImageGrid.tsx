@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, u
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid, type GridChildComponentProps } from 'react-window';
 import { ArrowUpToLine, CheckSquare, FolderOpen, LayoutGrid, Maximize2, RefreshCw, Square, Trash2 } from 'lucide-react';
-import { useAppStore } from '../stores/app-store';
+import { persistLastView, useAppStore } from '../stores/app-store';
 import { cn } from '../lib/cn';
 import { t } from '../i18n';
 import { ActionMenu, type MenuTarget } from './ActionMenu';
@@ -56,7 +56,7 @@ export function ImageGrid() {
   const setRawMetadata = useAppStore((s) => s.setRawMetadata);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const { run, notice } = useFileActions();
-  const metadataRequest = useRef(0);
+  const metadataRequest = useRef<{ path: string } | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<Grid>(null);
   const gridViewport = useRef<HTMLDivElement>(null);
@@ -66,6 +66,14 @@ export function ImageGrid() {
   const [pathToDelete, setPathToDelete] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ paths: string[]; index: number } | null>(null);
   const [collageFiles, setCollageFiles] = useState<string[] | null>(null);
+
+  useLayoutEffect(() => {
+    function rememberView() {
+      persistLastView(viewer?.paths[viewer.index] ?? useImageList.getState().revealPath, metadataRequest.current?.path);
+    }
+    window.addEventListener('beforeunload', rememberView);
+    return () => window.removeEventListener('beforeunload', rememberView);
+  }, [viewer]);
 
   const loadPage = useCallback(async () => {
     if (!currentDir || !window.electronAPI?.listImages) return;
@@ -131,13 +139,15 @@ export function ImageGrid() {
   }, [selectedCount, allSelected, batchMode]);
 
   const showMetadata = useCallback(async (path: string | null) => {
-    const request = ++metadataRequest.current;
-    const requestedBatchMode = useAppStore.getState().batchMode;
     if (!path) {
+      metadataRequest.current = null;
       selectImage(null, null);
       setRawMetadata({});
       return;
     }
+    const request = { path };
+    metadataRequest.current = request;
+    const requestedBatchMode = useAppStore.getState().batchMode;
     const isCurrent = () => {
       const state = useAppStore.getState();
       return request === metadataRequest.current && state.currentDir === currentDir && state.batchMode === requestedBatchMode;
@@ -151,6 +161,8 @@ export function ImageGrid() {
       }
     } catch (error) {
       if (isCurrent()) useAppStore.getState().setError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (metadataRequest.current === request) metadataRequest.current = null;
     }
   }, [currentDir, selectImage, setRawMetadata]);
 
@@ -168,7 +180,7 @@ export function ImageGrid() {
   }, [imagePaths, selectThumbnail, showMetadata]);
 
   const changeBatchMode = useCallback((enabled: boolean) => {
-    metadataRequest.current++;
+    metadataRequest.current = null;
     setBatchMode(enabled);
   }, [setBatchMode]);
 
@@ -221,7 +233,8 @@ export function ImageGrid() {
   const rowCount = Math.ceil(imagePaths.length / columnCount) || 1;
 
   useLayoutEffect(() => {
-    if (!revealPath) return;
+    // Startup can request a selection before the current directory has been listed.
+    if (!revealPath || totalImageCount === null) return;
     useImageList.setState({ revealPath: null });
     const index = imagePaths.indexOf(revealPath);
     if (batchMode || index < 0) return;
@@ -235,9 +248,9 @@ export function ImageGrid() {
     }
 
     // Preserve unsaved fields when returning to the same image and ignore stale reads.
-    if (selectedPath === revealPath) metadataRequest.current++;
+    if (selectedPath === revealPath) metadataRequest.current = null;
     else void showMetadata(revealPath);
-  }, [revealPath, imagePaths, columnCount, rowHeight, gridHeight, batchMode, selectedPath, selectThumbnail, showMetadata]);
+  }, [revealPath, totalImageCount, imagePaths, columnCount, rowHeight, gridHeight, batchMode, selectedPath, selectThumbnail, showMetadata]);
 
   const renderCell = useCallback(
     ({ columnIndex, rowIndex, style }: CellProps) => {
