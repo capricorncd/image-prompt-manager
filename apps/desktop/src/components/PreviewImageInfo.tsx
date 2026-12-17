@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { t } from '../i18n';
@@ -40,7 +41,7 @@ export function usePreviewInfo(path: string, open: boolean) {
     }
     let active = true;
     setError('');
-    window.electronAPI.readImageMetadata(path).then(data => {
+    desktop.readImageMetadata(path).then(data => {
       if (!active) return;
       if (!data?.parameters) throw new Error(t('preview.readFailed'));
       if (restored) syncDetails(path, data);
@@ -64,7 +65,7 @@ export function usePreviewInfo(path: string, open: boolean) {
     if (!form || !dirty) return;
     setError('');
     try {
-      const result = await window.electronAPI.writeImageMetadata(path, form.draft, revision);
+      const result = await desktop.writeImageMetadata(path, form.draft, revision);
       if (!result.ok || !result.meta || !result.revision) throw new Error(result.error || t('meta.saveFailed'));
       syncDetails(path, result.meta);
       setForm({ saved: result.meta.parameters, draft: result.meta.parameters });

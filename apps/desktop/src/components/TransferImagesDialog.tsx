@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { TransferResult } from '../../shared/image-transfer';
@@ -28,7 +29,7 @@ export function TransferImagesDialog({ files, destination, onDismiss }: Props) {
     setRunning(true);
     setError('');
     try {
-      const response = await window.electronAPI.transferImages(files, destination, copy);
+      const response = await desktop.transferImages(files, destination, copy);
       updateRatingPaths(response.completed.map(originalPath => ({
         originalPath, newPath: destination.replace(/[/\\]+$/, '') + '/' + basename(originalPath),
       })), copy);

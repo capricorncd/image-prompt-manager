@@ -98,3 +98,43 @@ export function serializeSDParameters(m: SDImageMetadata): string {
   }
   return lines.join('\n');
 }
+
+/** 是否有 SD WebUI 格式数据（负向提示词或 Steps/Sampler/Seed 等） */
+function hasSDWebUIData(meta: SDImageMetadata): boolean {
+  return (
+    (meta.negativePrompt != null && meta.negativePrompt.trim() !== '') ||
+    meta.steps != null ||
+    (meta.sampler != null && meta.sampler.trim() !== '') ||
+    meta.cfgScale != null ||
+    meta.seed != null ||
+    (meta.size != null && meta.size.trim() !== '') ||
+    (meta.model != null && meta.model.trim() !== '')
+  );
+}
+
+/**
+ * 原始信息是否为 JSON 对象，若是则保留结构并合并 prompt 字段。
+ */
+function mergePromptIntoRawJson(meta: SDImageMetadata): string | null {
+  const raw = (meta.raw ?? '').trim();
+  if (raw === '' || raw[0] !== '{') return null;
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    if (obj == null || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    obj['prompt'] = (meta.prompt ?? '').trim();
+    return JSON.stringify(obj);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 决定写入 Parameters 的内容：
+ * 有 SD 数据 → SD 格式；原内容是 JSON → 保留 JSON 并合并正向提示词为 prompt；否则只写正向提示词。
+ */
+export function getValueToWrite(meta: SDImageMetadata): string {
+  if (hasSDWebUIData(meta)) return serializeSDParameters(meta);
+  const merged = mergePromptIntoRawJson(meta);
+  if (merged != null) return merged;
+  return (meta.prompt ?? '').trim();
+}

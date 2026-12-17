@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useState } from 'react';
 import { t } from '../i18n';
 
@@ -22,7 +23,7 @@ export function useFileActions() {
 
   return {
     run,
-    copyPath: (path: string) => run(() => window.electronAPI.copyPath(path), t('file.pathCopied')),
+    copyPath: (path: string) => run(() => desktop.copyPath(path), t('file.pathCopied')),
     notice: notice && (
       <div role="status" className="pointer-events-none fixed bottom-20 left-1/2 z-[70] max-w-[90vw] -translate-x-1/2 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white shadow-xl">
         {notice}

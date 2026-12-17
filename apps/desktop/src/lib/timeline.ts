@@ -1,8 +1,4 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { exiftool } from 'exiftool-vendored';
-import type { TimelineFields, TimelineInfo } from '../types/metadata.js';
-import { readPngFields, replacePngFields } from './png-text.js';
+import type { TimelineFields, TimelineInfo } from '../types/metadata';
 
 type Fields = Record<string, unknown>;
 const valueText = (value: unknown) => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value, null, 2);
@@ -72,63 +68,9 @@ export function mergeTimelineEdits(fields: Fields, edits: Partial<TimelineFields
   return { record, changes };
 }
 
-const xmpExtensions = new Set(['.jpg', '.jpeg', '.webp', '.tif', '.tiff']);
-
-function containerTag(ext: string) {
-  if (xmpExtensions.has(ext)) return 'XMP-dc:Description';
-  if (ext === '.gif') return 'File:Comment';
-  return null;
-}
-
-function unpack(value: unknown) {
+export function unpack(value: unknown) {
   if (value === undefined || value === '') return { fields: {} as Fields, direct: false };
   const fields = object(value);
   const direct = !Object.hasOwn(fields, 'ImageAssetMetadata') && ('schema_version' in fields || 'asset_type' in fields || 'generation_prompt_status' in fields);
   return { fields: direct ? { ImageAssetMetadata: fields } : fields, direct };
-}
-
-async function readEnvelope(file: string, tag: string) {
-  const tags: Fields = await exiftool.readRaw(file, { readArgs: ['-G1', '-a', '-' + tag, '-IFD0:ImageDescription'] });
-  const value = tags[tag];
-  // A pre-existing human caption or a GIF comment belongs to another editor.
-  if (value != null && (typeof value !== 'string' || !value.trimStart().startsWith('{'))) {
-    return { fields: {} as Fields, direct: false, occupied: true, description: valueText(tags['IFD0:ImageDescription']) };
-  }
-  return { ...unpack(value), occupied: false, description: valueText(tags['IFD0:ImageDescription']) };
-}
-
-export async function readTimeline(file: string, exifDescription: string) {
-  const ext = path.extname(file).toLowerCase();
-  if (ext === '.png') {
-    const fields = readPngFields(await fs.readFile(file));
-    return { timeline: timelineInfo(fields, exifDescription), raw: fields };
-  }
-  const tag = containerTag(ext);
-  if (!tag) return {};
-  const envelope = await readEnvelope(file, tag);
-  if (envelope.occupied) return {};
-  return { timeline: timelineInfo(envelope.fields, envelope.description), raw: envelope.fields };
-}
-
-export async function writeTimeline(file: string, name: string, edits: Partial<TimelineFields>) {
-  const ext = path.extname(file).toLowerCase();
-  if (ext === '.png') {
-    const png = await fs.readFile(file);
-    const { changes } = mergeTimelineEdits(readPngFields(png), edits, name);
-    await fs.writeFile(file, replacePngFields(png, changes));
-    return;
-  }
-  const tag = containerTag(ext);
-  if (!tag) throw new Error('Unsupported Timeline format: ' + ext);
-  const { fields, direct, occupied } = await readEnvelope(file, tag);
-  if (occupied) throw new Error('Existing caption is not a Timeline record');
-  const { record, changes } = mergeTimelineEdits(fields, edits, name);
-  const envelope = { ...fields, ...changes, ImageAssetMetadata: typeof fields.ImageAssetMetadata === 'string' ? changes.ImageAssetMetadata : record };
-  // ASCII escape sequences are portable even in GIF comment blocks with no charset.
-  const json = JSON.stringify(direct ? record : envelope).replace(/[^\x20-\x7e]/g, c =>
-    '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-  if (['.jpg', '.jpeg'].includes(ext) && Buffer.byteLength(json) > 65000) throw new Error('Timeline metadata exceeds the JPEG XMP size limit');
-  await exiftool.write(file, { [tag]: json }, { writeArgs: ['-overwrite_original'] });
-  const readBack = await readEnvelope(file, tag);
-  if (JSON.stringify(parseRecord(readBack.fields)) !== JSON.stringify(record)) throw new Error('Timeline metadata verification failed');
 }

@@ -1,4 +1,5 @@
-import type { ImageRecipe } from '../../electron/types/image-edit';
+import { desktop } from './desktop';
+import type { ImageRecipe } from '../types/image-edit';
 import { imageMatrix, orientedSize, pixelCrop, type Crop, type Size } from './image-crop';
 import type { CollagePlan } from './collage-layout';
 import { t } from '../i18n';
@@ -29,7 +30,7 @@ const identity: Photo['matrix'] = [1, 0, 0, 1, 0, 0];
 
 async function readPhoto(path: string) {
   try {
-    const data = await window.electronAPI.readEditableImage(path);
+    const data = await desktop.readEditableImage(path);
     const bitmap = await createImageBitmap(new Blob([new Uint8Array(data.bytes)], { type: data.mime }));
     const recipe: ImageRecipe | null = data.recipe;
     const size = orientedSize(bitmap, recipe?.turns ?? 0);

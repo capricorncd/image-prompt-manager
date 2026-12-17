@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { numberedImageStem } from '../../shared/image-name';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Save, Copy, X, ImageIcon } from 'lucide-react';
@@ -105,12 +106,7 @@ export function MetadataPanel() {
       setSaving(true);
       setError(null);
       try {
-        const api = window.electronAPI;
-        if (!api?.chooseOutputDirectory) {
-          setToast(t('meta.saveAsUnsupported'));
-          return;
-        }
-        const targetDir = await api.chooseOutputDirectory();
+        const targetDir = await desktop.chooseOutputDirectory();
         if (!targetDir) {
           setToast(t('meta.cancelled'));
           return;
@@ -121,7 +117,7 @@ export function MetadataPanel() {
           const sourcePath = orderedBatchSelectedPaths[i]!;
           const nameNoExt = numberedImageStem(getBasenameWithoutExt(sourcePath), i);
           const targetPath = buildPathInDirectory(targetDir, `${nameNoExt}${getExt(sourcePath)}`);
-          const result = await api.saveImageWithMetadata(sourcePath, targetPath, metadataToWrite);
+          const result = await desktop.saveImageWithMetadata(sourcePath, targetPath, metadataToWrite);
           if (result.ok) {
             updateRatingPaths([{ originalPath: sourcePath, newPath: targetPath }], true);
             successCount += 1;
@@ -152,21 +148,15 @@ export function MetadataPanel() {
     setError(null);
     setToast(t('meta.saveDialogOpening'));
     try {
-      const api = window.electronAPI;
-      if (!api?.showSaveDialogWithSuggestedName) {
-        setToast(t('meta.saveAsUnsupported'));
-        setSaving(false);
-        return;
-      }
       const nameNoExt = editableFilename.trim() || getBasenameWithoutExt(selectedPath);
-      const target = await api.showSaveDialogWithSuggestedName(selectedPath, nameNoExt);
+      const target = await desktop.showSaveDialogWithSuggestedName(selectedPath, nameNoExt);
       setToast('');
       if (!target) {
         setToast(t('meta.cancelled'));
         setSaving(false);
         return;
       }
-      const result = await api.saveImageWithMetadata(selectedPath, target, editedMetadata);
+      const result = await desktop.saveImageWithMetadata(selectedPath, target, editedMetadata);
       if (result.ok) {
         updateRatingPaths([{ originalPath: selectedPath, newPath: target }], true);
         setToast(t('meta.savedAs'));
@@ -207,7 +197,7 @@ export function MetadataPanel() {
       try {
         for (let i = 0; i < orderedBatchSelectedPaths.length; i += 1) {
           const sourcePath = orderedBatchSelectedPaths[i]!;
-          const result = await window.electronAPI.writeImageMetadata(sourcePath, metadataToWrite);
+          const result = await desktop.writeImageMetadata(sourcePath, metadataToWrite);
           if (result.ok) {
             successCount += 1;
             updatedPaths.push(sourcePath);
@@ -218,7 +208,7 @@ export function MetadataPanel() {
 
         const firstPath = updatedPaths[0];
         if (firstPath) {
-          const fresh = await window.electronAPI.readImageMetadata(firstPath);
+          const fresh = await desktop.readImageMetadata(firstPath);
           selectImage(firstPath, fresh ? fresh.parameters : null);
           setRawMetadata(fresh?.tags ?? {});
         }
@@ -246,11 +236,11 @@ export function MetadataPanel() {
 
     try {
       if (filenameChanged) {
-        const newPath = await window.electronAPI.buildSavePath(selectedPath, nameNoExt);
+        const newPath = await desktop.buildSavePath(selectedPath, nameNoExt);
         if (!newPath) {
           setError(t('meta.cannotBuildPath'));
         } else if (newPath === selectedPath) {
-          const result = await window.electronAPI.writeImageMetadata(selectedPath, editedMetadata);
+          const result = await desktop.writeImageMetadata(selectedPath, editedMetadata);
           if (result.ok) {
             setToast(t('meta.saved'));
             selectImage(selectedPath, result.meta?.parameters ?? null);
@@ -260,7 +250,7 @@ export function MetadataPanel() {
             setToast(result.error ?? t('meta.saveFailed'));
           }
         } else {
-          const saveResult = await window.electronAPI.saveImageWithMetadata(
+          const saveResult = await desktop.saveImageWithMetadata(
             selectedPath,
             newPath,
             editedMetadata
@@ -271,10 +261,10 @@ export function MetadataPanel() {
           } else {
             replaceImagePaths([{ originalPath: selectedPath, newPath }]);
             setToast(t('meta.saved'));
-            const fresh = await window.electronAPI.readImageMetadata(newPath);
+            const fresh = await desktop.readImageMetadata(newPath);
             selectImage(newPath, fresh ? fresh.parameters : null);
             setRawMetadata(fresh?.tags ?? {});
-            const delResult = await window.electronAPI.deleteFile(selectedPath);
+            const delResult = await desktop.deleteFile(selectedPath);
             if (!delResult.ok) {
               updateRatingPaths([{ originalPath: newPath, newPath: selectedPath }], true);
               setError(delResult.error ?? t('meta.originalDeleteFailed'));
@@ -283,7 +273,7 @@ export function MetadataPanel() {
           }
         }
       } else {
-        const result = await window.electronAPI.writeImageMetadata(selectedPath, editedMetadata);
+        const result = await desktop.writeImageMetadata(selectedPath, editedMetadata);
         if (result.ok) {
           setToast(t('meta.saved'));
           selectImage(selectedPath, result.meta?.parameters ?? null);
@@ -314,7 +304,7 @@ export function MetadataPanel() {
 
   async function executeRename(prefix: string) {
     setError(null);
-    const changes = await window.electronAPI.renameImages(orderedBatchSelectedPaths, prefix);
+    const changes = await desktop.renameImages(orderedBatchSelectedPaths, prefix);
     replaceImagePaths(changes);
     setBatchMode(false);
     setToast(t('meta.renamedCount', { n: changes.length }));
