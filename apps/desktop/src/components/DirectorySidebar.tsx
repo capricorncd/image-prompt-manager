@@ -1,3 +1,4 @@
+import logo from '../../build/icon.svg';
 import { desktop } from '../lib/desktop';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Copy, FolderOpen, Folder, EllipsisVertical, GripVertical, Pencil, Trash2, createLucideIcon } from 'lucide-react';
@@ -15,6 +16,19 @@ import { TransferImagesDialog } from './TransferImagesDialog';
 const FolderPlusCorner = createLucideIcon('FolderPlusCorner', [
   ['path', { d: 'M16 17h6m-3-3v6m3-8.646V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9.354', key: 'folder' }],
 ]);
+
+export async function handleOpenFolder() {
+  const { setError, addDirectory, setCurrentDir } = useAppStore.getState();
+  setError(null);
+  try {
+    const dir = await desktop.openDirectory();
+    if (!dir) return;
+    addDirectory(dir);
+    if (dir !== useAppStore.getState().currentDir) setCurrentDir(dir);
+  } catch (error) {
+    setError(error instanceof Error ? error.message : String(error));
+  }
+}
 
 export function DirectorySidebar() {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -42,18 +56,6 @@ export function DirectorySidebar() {
       editInputRef.current?.select();
     }
   }, [editingDir]);
-
-  const handleOpenFolder = async () => {
-    setError(null);
-    try {
-      const dir = await desktop.openDirectory();
-      if (!dir) return;
-      addDirectory(dir);
-      if (dir !== useAppStore.getState().currentDir) setCurrentDir(dir);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : String(error));
-    }
-  };
 
   const handleSelectDir = (dir: string) => {
     if (currentDir === dir) return;
@@ -152,7 +154,7 @@ export function DirectorySidebar() {
       )}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-700 p-3">
-        <FolderOpen className="h-5 w-5 shrink-0 text-zinc-400" />
+        <img src={logo} alt="" className="size-7 shrink-0" draggable={false} />
         <span
           className="min-w-0 text-sm font-medium text-zinc-300"
           title={isDraggingOver ? t('sidebar.dropHintFull') : undefined}
@@ -162,7 +164,7 @@ export function DirectorySidebar() {
         <UiButton
           variant="ghost"
           size="sm"
-          className="ml-auto size-8 shrink-0 p-0"
+          className="ml-auto size-8 shrink-0 p-0 text-emerald-300 hover:bg-emerald-900/50 hover:text-emerald-200"
           onClick={handleOpenFolder}
           aria-label={t('sidebar.openFolder')}
           title={t('sidebar.openFolder')}
@@ -181,6 +183,7 @@ export function DirectorySidebar() {
               role="button"
               tabIndex={0}
               data-folder={dir}
+              aria-current={isActive ? true : undefined}
               onPointerDown={e => { if (!isEditing) beginFolderDrag(e, { dir }); }}
               onClick={() => handleSelectDir(dir)}
               onKeyDown={(e) => {

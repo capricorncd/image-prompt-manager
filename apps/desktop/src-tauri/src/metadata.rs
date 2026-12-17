@@ -18,11 +18,28 @@ fn tool_path() -> Result<PathBuf> {
     } else {
         base
     };
+    #[cfg(target_os = "macos")]
+    {
+        let resources = if folder.ends_with("MacOS") {
+            folder.parent().context("Missing bundle contents")?.join("Resources")
+        } else {
+            folder.to_owned()
+        };
+        Ok(resources.join("exiftool/exiftool"))
+    }
+    #[cfg(not(target_os = "macos"))]
     Ok(folder.join("exiftool/exiftool.exe"))
 }
 
 // Encode paths via stdin and field values via files, never as command-line options.
 fn exif(file: &Path, args: &[String]) -> Result<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut perl = Command::new("/usr/bin/perl");
+        perl.arg(tool_path()?);
+        perl
+    };
+    #[cfg(not(target_os = "macos"))]
     let mut cmd = Command::new(tool_path()?);
     #[cfg(windows)]
     {

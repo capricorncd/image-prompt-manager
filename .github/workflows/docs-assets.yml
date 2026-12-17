@@ -1,0 +1,60 @@
+name: Refresh application icons and English screenshot
+on:
+  push:
+    branches: [release/v1.0.0]
+    paths:
+      - '.github/workflows/docs-assets.yml'
+      - 'apps/desktop/scripts/readme-screenshot.mjs'
+      - 'apps/desktop/build/icon.svg'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run icons -w apps/desktop
+      - run: npm install --prefix "$env:RUNNER_TEMP/preview" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+      - run: node scripts/readme-screenshot.mjs
+        working-directory: apps/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-assets
+          if-no-files-found: error
+          path: |
+            apps/desktop/build/icon.png
+            apps/desktop/build/icon.ico
+            apps/desktop/build/icon64.ico
+            apps/desktop/build/icon.icns
+            apps/desktop/favicon.ico
+            docs/logo.png
+            docs/logo-676x676.png
+            docs/screenshot.png
+  update:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: desktop-assets
+      - name: Commit only the rendered assets on the release branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps/desktop/build/icon.{png,ico,icns} apps/desktop/build/icon64.ico apps/desktop/favicon.ico docs/logo.png docs/logo-676x676.png docs/screenshot.png
+          if ! git diff --cached --quiet; then
+            git commit -m 'assets: refresh application icons and English gallery screenshot'
+            git push origin HEAD:refs/heads/release/v1.0.0
+          fi

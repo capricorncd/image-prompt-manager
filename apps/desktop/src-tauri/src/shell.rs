@@ -78,11 +78,41 @@ pub fn open(path: &Path, select: bool) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn trash(file: &Path) -> Result<()> {
+    // Ask Foundation to move the item to Trash. Never fall back to unlink.
+    let script = r#"ObjC.import('Foundation');
+        function run(args) {
+            const url = $.NSURL.fileURLWithPath(args[0]);
+            if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, null, null)) {
+                throw Error('Could not move item to Trash');
+            }
+        }"#;
+    ensure!(file.is_absolute(), "Expected an absolute path");
+    let status = std::process::Command::new("/usr/bin/osascript")
+        .args(["-l", "JavaScript", "-e", script])
+        .arg(file)
+        .status()?;
+    ensure!(status.success() && !file.try_exists()?, "Move to Trash failed");
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub fn open(path: &Path, select: bool) -> Result<()> {
+    ensure!(path.is_absolute(), "Expected an absolute path");
+    let mut command = std::process::Command::new("/usr/bin/open");
+    if select {
+        command.arg("-R");
+    }
+    ensure!(command.arg(path).status()?.success(), "Finder could not open the path");
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn trash(_: &Path) -> Result<()> {
     anyhow::bail!("Recycle Bin requires Windows")
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn open(_: &Path, _: bool) -> Result<()> {
     anyhow::bail!("Explorer requires Windows")
 }

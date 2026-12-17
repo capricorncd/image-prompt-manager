@@ -66,3 +66,51 @@ body {
     grid-template-areas: 'count filters actions batch';
   }
 }
+
+/* Shared warm accents for the desktop controls. Existing Tailwind utilities
+   inherit these tokens in the gallery, image editor, and dialogs. */
+@theme {
+  --color-emerald-200: #ffe1cc;
+  --color-emerald-300: #ffb185;
+  --color-emerald-400: #ff9061;
+  --color-emerald-500: #ff6938;
+  --color-emerald-600: #ca4019;
+  --color-emerald-700: #a63a1c;
+  --color-emerald-900: #54251c;
+  --color-emerald-950: #371f1b;
+}
+
+:root { color-scheme: dark; }
+::selection { color: white; background: #a7361f; }
+:where(button, [role='button'], summary, select, input, textarea):focus-visible {
+  outline: 2px solid var(--color-emerald-400);
+  outline-offset: 2px;
+}
+button:is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-600\/90) {
+  background: linear-gradient(110deg, #c0470b, #ce3314 48%, #bf154c);
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 #ffffff24;
+  transition: filter 120ms ease;
+}
+button:is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-600\/90):enabled:hover {
+  filter: brightness(1.06);
+}
+button:is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-600\/90):enabled:active {
+  filter: brightness(.9);
+}
+[data-folder][aria-current='true'] {
+  color: #fff1e9;
+  background: linear-gradient(100deg, #ff641a2e, #fa235217);
+  box-shadow: inset 3px 0 #ff6a37;
+}
+[data-folder][aria-current='true'] > .lucide-folder { color: #ff945b; }
+.image-list-filters :is(input, select):focus-visible {
+  outline: 0;
+  border-color: #ff7845;
+  box-shadow: 0 0 0 2px #ff60282e;
+}
+.image-list-filters :is(input, select) { border-radius: 7px; }
+.image-list-toolbar, aside > div:first-child { background-color: #202023; }
+aside :is(label, span).text-zinc-500 { color: #a1a1aa; }
+details[open] > summary::marker { color: #ff8549; }
+details:focus-within { border-color: #80503e; }
