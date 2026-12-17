@@ -1,3 +1,4 @@
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { desktop } from '../lib/desktop';
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
@@ -313,7 +314,7 @@ export function ImageGrid() {
             <div className="group relative flex aspect-square items-center justify-center overflow-hidden p-1">
               <img
                 draggable={false}
-                src={`http://ipm.localhost/image?path=${encodeURIComponent(path)}&v=${imageRevisions[path] ?? ''}`}
+                src={`${convertFileSrc('image', 'ipm')}?path=${encodeURIComponent(path)}&v=${imageRevisions[path] ?? ''}`}
                 alt=""
                 className="h-full w-full object-contain"
                 loading="lazy"
