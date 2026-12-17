@@ -42,6 +42,6 @@ JPEG、WebP 和 TIFF 使用 `XMP-dc:Description`，GIF 使用 `File:Comment`。�
 
 ## 构建与输出
 
-在仓库根目录运行 `npm run dev`，Tauri 启动 Vite 开发服务器和 Rust 主程序。发布构建会先执行 TypeScript 检查，再把 `apps/desktop/dist/` 的前端资源嵌入程序。发布目录中的 `exiftool/` 来自 npm 锁定的 Windows 依赖。
+在仓库根目录运行 `npm run dev`，Tauri 启动 Vite 开发服务器和 Rust 主程序。发布构建会先执行 TypeScript 检查，再把 `apps/desktop/dist/` 的前端资源嵌入程序。Windows 版本的 `exiftool/` 来自锁定的 `exiftool-vendored.exe` 依赖。macOS 版本在应用包的 `Contents/Resources/exiftool/` 内放置 Perl 版 ExifTool，由系统 Perl 执行。
 
-便携包包含程序及完整的 `exiftool/` 目录。安装包由 Tauri 打包工具生成。具体命令见 [README](../README.md#开发与打包)。
+便携包包含程序及完整的 `exiftool/` 目录。Windows 通过 Tauri 生成 NSIS 安装包。macOS 将 Intel 和 Apple Silicon 两个架构合并为一个应用，再使用 `productbuild` 生成 PKG。具体流程见[构建脚本](../.github/workflows/desktop-release.yml)和[中文开发说明](../README.zh-CN.md#开发与打包)。
