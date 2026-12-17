@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
+    "icons": "node scripts/icons.mjs",
+    "preweb:build": "npm run icons",
+    "preweb:dev": "npm run icons",
     "web:dev": "vite",
     "web:build": "tsc -p tsconfig.json && vite build",
     "build": "tauri build --no-bundle",
