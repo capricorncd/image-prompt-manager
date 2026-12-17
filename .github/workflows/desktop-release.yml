@@ -1,0 +1,130 @@
+name: Build desktop installers
+on:
+  push:
+    branches: [release/v1.0.0]
+    paths:
+      - '.github/workflows/desktop-release.yml'
+      - 'apps/desktop/src/**'
+      - 'apps/desktop/src-tauri/**'
+      - 'apps/desktop/build/icon.svg'
+      - 'apps/desktop/package.json'
+      - 'apps/desktop/scripts/icons.mjs'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run package
+      - run: cargo test --locked --release --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Verify NSIS payload and ExifTool
+        shell: pwsh
+        run: |
+          $release = 'apps/desktop/src-tauri/target/release'
+          $files = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe")
+          if ($files.Count -ne 1) { throw 'Expected one NSIS installer' }
+          & "$release/exiftool/exiftool.exe" -ver
+          if ($LASTEXITCODE) { throw 'Cannot run ExifTool' }
+          $manifest = 7z l $files[0].FullName | Out-String
+          if ($LASTEXITCODE -or !$manifest.Contains('image-prompt-manager.exe') -or !$manifest.Contains('exiftool.exe') -or !$manifest.Contains('exiftool.pl')) { throw 'Incomplete installer' }
+          Copy-Item -LiteralPath $files[0].FullName -Destination Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
+          if-no-files-found: error
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare macOS resources in the disposable build tree
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          function patch(file, fn) {
+            const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+            fn(value);
+            fs.writeFileSync(file, JSON.stringify(value, null, 2));
+          }
+          const removeWindowsTool = pkg => delete pkg.devDependencies['exiftool-vendored.exe'];
+          patch('apps/desktop/package.json', removeWindowsTool);
+          patch('package-lock.json', lock => {
+            removeWindowsTool(lock.packages['apps/desktop']);
+            delete lock.packages['node_modules/exiftool-vendored.exe'];
+          });
+          patch('apps/desktop/src-tauri/tauri.conf.json', config => {
+            config.bundle.resources = { 'vendor/bin/': 'exiftool/' };
+            config.bundle.targets = ['app'];
+            config.bundle.macOS = { minimumSystemVersion: '11.0' };
+          });
+          JS
+          npm ci
+          vendor=apps/desktop/src-tauri/vendor
+          mkdir -p "$vendor"
+          archive=$(npm pack --silent --ignore-scripts exiftool-vendored.pl@13.59.0)
+          tar -xf "$archive" --strip-components=1 -C "$vendor"
+          /usr/bin/perl "$vendor/bin/exiftool" -ver
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Build Intel and Apple silicon application
+        run: |
+          npm run icons -w apps/desktop
+          cd apps/desktop
+          ../../node_modules/.bin/tauri build --target universal-apple-darwin --bundles app
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+      - name: Verify app resources and create a standard macOS installer
+        run: |
+          app="apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Image Prompt Manager Tauri.app"
+          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/image-prompt-manager"
+          /usr/bin/perl "$app/Contents/Resources/exiftool/exiftool" -ver
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          pkg=Image-Prompt-Manager-1.0.0-macos-universal.pkg
+          productbuild --component "$app" /Applications "$pkg"
+          pkgutil --expand-full "$pkg" "$RUNNER_TEMP/expanded-ipm"
+          find "$RUNNER_TEMP/expanded-ipm" -name 'image-prompt-manager' -type f | grep '/Contents/MacOS/'
+          find "$RUNNER_TEMP/expanded-ipm" -name 'exiftool' -type f | grep '/Contents/Resources/exiftool/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: Image-Prompt-Manager-1.0.0-macos-universal.pkg
+          if-no-files-found: error
+  draft:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          merge-multiple: true
+          path: installers
+      - name: Create a draft only after both installers pass validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd installers
+          test -s Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
+          test -s Image-Prompt-Manager-1.0.0-macos-universal.pkg
+          sha256sum *.exe *.pkg | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release create v1.0.0 --draft --target release/v1.0.0 --title 'Image Prompt Manager v1.0.0' --notes 'Windows x64 and universal macOS installers. Unsigned distribution.' *.exe *.pkg
