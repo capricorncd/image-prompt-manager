@@ -99,14 +99,21 @@ jobs:
       - name: Verify app resources and create a standard macOS installer
         run: |
           app="apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Image Prompt Manager Tauri.app"
-          lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/image-prompt-manager"
-          /usr/bin/perl "$app/Contents/Resources/exiftool/exiftool" -ver
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo "$app/Contents/MacOS/$binary" -archs
+          lipo "$app/Contents/MacOS/$binary" -verify_arch x86_64 arm64
+          tool="$app/Contents/Resources/exiftool/exiftool"
+          /usr/bin/perl "$tool" -ver
+          test "$(/usr/bin/perl "$tool" -s3 -FileType apps/desktop/build/icon.png)" = PNG
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           pkg=Image-Prompt-Manager-1.0.0-macos-universal.pkg
           productbuild --component "$app" /Applications "$pkg"
           pkgutil --expand-full "$pkg" "$RUNNER_TEMP/expanded-ipm"
-          find "$RUNNER_TEMP/expanded-ipm" -name 'image-prompt-manager' -type f | grep '/Contents/MacOS/'
+          installed=$(find "$RUNNER_TEMP/expanded-ipm" -type f -name "$binary" -path '*/Contents/MacOS/*' -print -quit)
+          test -n "$installed"
+          lipo "$installed" -verify_arch x86_64 arm64
+          cmp "$installed" "$app/Contents/MacOS/$binary"
           find "$RUNNER_TEMP/expanded-ipm" -name 'exiftool' -type f | grep '/Contents/Resources/exiftool/'
       - uses: actions/upload-artifact@v7
         with:
