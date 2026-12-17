@@ -30,15 +30,21 @@ jobs:
       - name: Verify NSIS payload and ExifTool
         shell: pwsh
         run: |
-          $release = 'apps/desktop/src-tauri/target/release'
-          $files = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe")
+          $release = (Resolve-Path -LiteralPath 'apps/desktop/src-tauri/target/release').Path
+          $files = @(Get-ChildItem -LiteralPath (Join-Path $release 'bundle/nsis') -Filter '*-setup.exe' -File)
           if ($files.Count -ne 1) { throw 'Expected one NSIS installer' }
-          & "$release/exiftool/exiftool.exe" -ver
-          if ($LASTEXITCODE) { throw 'Cannot run ExifTool' }
-          $manifest = 7z l $files[0].FullName | Out-String
-          if ($LASTEXITCODE -or !$manifest.Contains('image-prompt-manager.exe') -or !$manifest.Contains('exiftool.exe') -or !$manifest.Contains('exiftool.pl')) { throw 'Incomplete installer' }
+          $unpacked = Join-Path $env:RUNNER_TEMP 'ipm-installer-check'
+          7z x -y "-o$unpacked" $files[0].FullName
+          if ($LASTEXITCODE) { throw 'Installer extraction failed' }
+          $app = @(Get-ChildItem -LiteralPath $unpacked -File -Recurse -Filter 'image-prompt-manager.exe')
+          if ($app.Count -ne 1) { throw 'Application executable missing' }
+          $tool = Join-Path $app[0].DirectoryName 'exiftool/exiftool.exe'
+          & $tool -ver
+          if ($LASTEXITCODE) { throw 'Missing or unusable ExifTool in the installer' }
+          $type = & $tool -s3 -FileType (Resolve-Path 'apps/desktop/build/icon.png').Path
+          if ($LASTEXITCODE -or $type -ne 'PNG') { throw 'Failed to read embedded image metadata' }
           Copy-Item -LiteralPath $files[0].FullName -Destination Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
@@ -89,7 +95,7 @@ jobs:
           npm run icons -w apps/desktop
           cd apps/desktop
           ../../node_modules/.bin/tauri build --target universal-apple-darwin --bundles app
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+          cargo test --target aarch64-apple-darwin --release --locked --manifest-path src-tauri/Cargo.toml
       - name: Verify app resources and create a standard macOS installer
         run: |
           app="apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Image Prompt Manager Tauri.app"
@@ -102,7 +108,7 @@ jobs:
           pkgutil --expand-full "$pkg" "$RUNNER_TEMP/expanded-ipm"
           find "$RUNNER_TEMP/expanded-ipm" -name 'image-prompt-manager' -type f | grep '/Contents/MacOS/'
           find "$RUNNER_TEMP/expanded-ipm" -name 'exiftool' -type f | grep '/Contents/Resources/exiftool/'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-universal
           path: Image-Prompt-Manager-1.0.0-macos-universal.pkg
@@ -114,7 +120,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
           path: installers
