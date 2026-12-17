@@ -15,6 +15,6 @@
 
 1. 更新 `apps/desktop/build/icon.png` 和多尺寸 `icon.ico`，并同步更新页面图标、64 像素 ICO 及文档用 PNG。
 2. 在仓库根目录运行 `npm run package`。
-3. 在 Windows 上检查 `release/` 中的可执行文件及启动后的窗口图标。README 显示的是 `docs/logo.png`。
+3. 在 Windows 上检查 `apps/desktop/src-tauri/target/release/` 中的可执行文件和启动后的窗口图标。README 使用 `docs/logo.png`。
 
-`apps/desktop/package.json` 将 `build/` 配置为 electron-builder 的构建资源目录，并通过 `extraResources` 将 ICO 和 PNG 一起复制到应用的 `resources/build/`。窗口在 Windows 上优先读取 ICO，在其他平台优先读取 PNG。详见[窗口加载代码](../apps/desktop/electron/main.ts)。
+[Tauri 打包配置](../apps/desktop/src-tauri/tauri.conf.json) 中的 `bundle.icon` 引用 `build/icon.png` 和 `build/icon.ico`。

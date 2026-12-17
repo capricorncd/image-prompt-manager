@@ -6,6 +6,12 @@
 
 ![文件夹列表、图片缩略图和 ComfyUI Timeline 元数据面板](docs/screenshot.png)
 
+## Windows 桌面版
+
+本分支使用 Tauri 2、Rust 和系统 WebView2，保留 React 界面。便携包解压后运行 `image-prompt-manager.exe`，请保留旁边的 `exiftool/` 目录。它用于读取原始标签、处理 EXIF 和部分图片格式的 Timeline 信息。
+
+新版本有独立的本地设置。首次使用需重新添加文件夹，旧版目录列表、星级和开关不会自动导入。图片内嵌的元数据和图片目录下的 `.image-prompt-manager/` 裁剪记录可继续使用。请避免两个版本同时编辑同一文件。
+
 ## 打开文件夹和浏览图片
 
 - 在张数右侧按文件名搜索，可叠加筛选未评分或指定的 1–5 星，并按名称或星级升降序排列。筛选后的全选、Shift 区间选择及拼图使用当前显示顺序。滚动后可拖动右侧滚动条或点击列表右下角的「返回顶部」。
@@ -65,20 +71,19 @@
 
 ## 开发与打包
 
-使用 Node.js 24 或更高版本，在仓库根目录安装依赖并启动桌面应用。
+Windows x64 需要 Node.js 24 或更高版本、Rust 稳定版（MSVC）、Visual Studio C++ 构建工具、Windows SDK 和 WebView2 Runtime。请在当前分支的仓库根目录执行。
 
-```sh
-git clone https://github.com/capricorncd/image-prompt-manager.git
-cd image-prompt-manager
-npm install
+```powershell
+npm ci
 npm run dev
 ```
 
-在仓库根目录运行以下命令打包。Windows 会在 `release/` 生成安装版和便携版。
-
-```sh
-npm run package
-```
+| 命令 | 用途 |
+| --- | --- |
+| `npm test` | TypeScript 检查、前端构建及 Rust 测试 |
+| `npm run build` | 构建 `apps/desktop/src-tauri/target/release/image-prompt-manager.exe` |
+| `npm run package:portable` | 使用系统 tar 生成 `release/Image-Prompt-Manager-Tauri-win-x64.zip` |
+| `npm run package` | 生成 NSIS 安装包，输出到 `apps/desktop/src-tauri/target/release/bundle/nsis/` |
 
 - [项目结构、元数据格式与构建流程](docs/PROJECT_STRUCTURE.md)
 - [应用图标与打包资源](docs/APP_ICON.md)
