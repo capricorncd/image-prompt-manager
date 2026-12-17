@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
 // TODO: 删除这个依赖，一次性全部加载，不分页
 import { FixedSizeGrid as Grid, type GridChildComponentProps } from 'react-window';
@@ -10,7 +11,7 @@ import { useFileActions } from './useFileActions';
 import { DeleteImageDialog } from './DeleteImageDialog';
 import { CollageDialog } from './CollageDialog';
 import { LargeImageModal } from './LargeImageModal';
-import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
+import { beginFolderDrag } from '../lib/folder-drag';
 import { revealImage, useImageList, useVisibleImages, type ImageSort } from '../lib/image-list';
 import { stars } from '../stores/image-ratings';
 
@@ -71,21 +72,26 @@ export function ImageGrid() {
     function rememberView() {
       persistLastView(viewer?.paths[viewer.index] ?? useImageList.getState().revealPath);
     }
+    if (currentDir && totalImageCount !== null) rememberView();
     window.addEventListener('beforeunload', rememberView);
     return () => window.removeEventListener('beforeunload', rememberView);
-  }, [viewer]);
+  }, [viewer, currentDir, totalImageCount, selectedPath, batchSelectedPaths, revealPath]);
 
   const loadPage = useCallback(async (restoreSelection = false) => {
-    if (!currentDir || !window.electronAPI?.listImages) return;
+    if (!currentDir) return;
     const request = ++listRequest.current;
     setLoading(true);
     try {
-      const { entries, total } = await window.electronAPI.listImages(currentDir);
+      const { entries, total } = await desktop.listImages(currentDir);
       const state = useAppStore.getState();
       if (request !== listRequest.current || state.currentDir !== currentDir) return;
       setImagePaths(entries, total);
       const saved = state.folderSelections[currentDir];
       if (restoreSelection && saved) revealImage(saved);
+    } catch (error) {
+      if (request === listRequest.current && useAppStore.getState().currentDir === currentDir) {
+        useAppStore.getState().setError(String(error));
+      }
     } finally {
       if (request === listRequest.current && useAppStore.getState().currentDir === currentDir) setLoading(false);
     }
@@ -158,7 +164,7 @@ export function ImageGrid() {
       return request === state.metadataRequest && state.currentDir === currentDir && state.batchMode === requestedBatchMode;
     };
     try {
-      const meta = await window.electronAPI.readImageMetadata(path);
+      const meta = await desktop.readImageMetadata(path);
       const state = useAppStore.getState();
       if (isCurrent() && state.imagePaths.includes(path) && (!state.batchMode || state.batchSelectedPaths.includes(path))) {
         selectImage(path, meta.parameters);
@@ -279,12 +285,7 @@ export function ImageGrid() {
           <div
             role="button"
             tabIndex={0}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'copyMove';
-              const files = batchMode && isSelected ? orderedSelection : [path];
-              e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(files));
-            }}
+            onPointerDown={e => beginFolderDrag(e, { files: batchMode && isSelected ? orderedSelection : [path] })}
             onClick={(e) => {
               if (batchMode || e.detail < 2 || !isSelected) handleSelect(path, e);
             }}
@@ -312,7 +313,7 @@ export function ImageGrid() {
             <div className="group relative flex aspect-square items-center justify-center overflow-hidden p-1">
               <img
                 draggable={false}
-                src={`local://image?path=${encodeURIComponent(path)}&v=${imageRevisions[path] ?? ''}`}
+                src={`http://ipm.localhost/image?path=${encodeURIComponent(path)}&v=${imageRevisions[path] ?? ''}`}
                 alt=""
                 className="h-full w-full object-contain"
                 loading="lazy"
@@ -509,7 +510,7 @@ export function ImageGrid() {
       {menu && (
         <ActionMenu target={menu} onDismiss={setMenu} actions={[
           { label: t('meta.viewLarge'), icon: Maximize2, onSelect: () => openLargeImage(menu.path) },
-          { label: t('grid.revealFile'), icon: FolderOpen, onSelect: () => run(() => window.electronAPI.revealImage(menu.path)) },
+          { label: t('grid.revealFile'), icon: FolderOpen, onSelect: () => run(() => desktop.revealImage(menu.path)) },
         ]} />
       )}
       {notice}

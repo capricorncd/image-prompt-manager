@@ -1,26 +1,26 @@
 {
   "name": "@image-prompt-manager/desktop",
   "version": "1.0.0",
-  "description": "Electron desktop app for editing Stable Diffusion image metadata",
+  "description": "Image Prompt Manager · Tauri desktop client",
   "type": "module",
-  "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build && node --check dist-electron/preload.cjs && electron-builder",
-    "preview": "vite preview",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "tauri dev",
+    "web:dev": "vite",
+    "web:build": "tsc -p tsconfig.json && vite build",
+    "build": "tauri build --no-bundle",
+    "package": "tauri build",
+    "test": "npm run web:build && cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
-    "chokidar": "^4.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "exiftool-vendored": "^35.13.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-window": "^1.8.10",
     "tailwind-merge": "^2.6.0",
-    "zustand": "^5.0.2"
+    "zustand": "^5.0.2",
+    "@tauri-apps/api": "2.11.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
@@ -30,55 +30,17 @@
     "@types/react-window": "^1.8.8",
     "@vitejs/plugin-react": "^5.1.4",
     "autoprefixer": "^10.4.27",
-    "electron": "40.2.1",
-    "electron-builder": "^26.8.1",
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
-    "vite-plugin-electron": "^0.29.0",
-    "vite-plugin-electron-renderer": "^0.14.6"
+    "@tauri-apps/cli": "2.11.4",
+    "exiftool-vendored.exe": "13.59.0"
   },
   "engines": {
     "node": ">=24.0.0"
   },
   "keywords": [],
   "author": "Capricorncd",
-  "license": "MIT",
-  "build": {
-    "appId": "com.capricorncd.image-prompt-manager.app",
-    "productName": "Image Prompt Manager",
-    "directories": {
-      "output": "../../release",
-      "buildResources": "build"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*"
-    ],
-    "mac": {
-      "target": [
-        "dmg",
-        "zip"
-      ],
-      "category": "public.app-category.developer-tools"
-    },
-    "extraResources": [
-      {
-        "from": "build/icon.ico",
-        "to": "build/icon.ico"
-      },
-      {
-        "from": "build/icon.png",
-        "to": "build/icon.png"
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "signExecutable": false
-    }
-  }
+  "license": "MIT"
 }

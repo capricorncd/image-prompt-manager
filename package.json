@@ -3,13 +3,14 @@
   "version": "1.0.0",
   "description": "Image Prompt Manager",
   "type": "module",
-  "main": "index.js",
   "scripts": {
     "dev": "npm run dev -w apps/desktop",
-    "package": "npm run build -w apps/desktop",
+    "package": "npm run package -w apps/desktop",
+    "package:portable": "npm run build && node apps/desktop/scripts/portable.mjs",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "npm run test -w apps/desktop",
+    "build": "npm run build -w apps/desktop"
   },
   "repository": {
     "type": "git",
@@ -22,7 +23,6 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "electron": "40.2.1",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.6.14"
   },

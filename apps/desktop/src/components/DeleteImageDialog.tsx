@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../stores/app-store';
 import { updateRatingPaths } from '../stores/image-ratings';
@@ -20,7 +21,7 @@ export function DeleteImageDialog({ file, unsavedEdits, onDeleted, onClose }: Pr
   useEffect(() => {
     let active = true;
     dialog.current?.showModal();
-    window.electronAPI.hasEditHistory(file).then(found => {
+    desktop.hasEditHistory(file).then(found => {
       if (active) setHasHistory(found);
     }).catch(() => {
       if (active) {
@@ -35,7 +36,7 @@ export function DeleteImageDialog({ file, unsavedEdits, onDeleted, onClose }: Pr
     if (deleting || hasHistory === null) return;
     setDeleting(true);
     try {
-      const result = await window.electronAPI.deleteFile(file, hasHistory && includeHistory);
+      const result = await desktop.deleteFile(file, hasHistory && includeHistory);
       if (result.ok) {
         updateRatingPaths([{ originalPath: file }]);
         useAppStore.getState().removeImagePaths([file]);

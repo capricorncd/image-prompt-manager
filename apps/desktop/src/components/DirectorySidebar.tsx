@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Copy, FolderOpen, Folder, EllipsisVertical, GripVertical, Pencil, Trash2, createLucideIcon } from 'lucide-react';
 import { useAppStore } from '../stores/app-store';
@@ -6,10 +7,10 @@ import { t } from '../i18n';
 import { ActionMenu, type MenuTarget } from './ActionMenu';
 import { useFileActions } from './useFileActions';
 import { UiButton } from './ui';
-import { IMAGE_DRAG_TYPE } from '../../shared/image-transfer';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { beginFolderDrag, type FolderDrop } from '../lib/folder-drag';
 import { TransferImagesDialog } from './TransferImagesDialog';
 
-const REORDER_TYPE = 'application/x-directory-list-item';
 
 const FolderPlusCorner = createLucideIcon('FolderPlusCorner', [
   ['path', { d: 'M16 17h6m-3-3v6m3-8.646V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9.354', key: 'folder' }],
@@ -17,10 +18,7 @@ const FolderPlusCorner = createLucideIcon('FolderPlusCorner', [
 
 export function DirectorySidebar() {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const [draggingDir, setDraggingDir] = useState<string | null>(null);
-  const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<{ files: string[]; destination: string } | null>(null);
-  const draggedDirRef = useRef<string | null>(null);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const { copyPath, run, notice } = useFileActions();
   const [editingDir, setEditingDir] = useState<string | null>(null);
@@ -48,7 +46,7 @@ export function DirectorySidebar() {
   const handleOpenFolder = async () => {
     setError(null);
     try {
-      const dir = await window.electronAPI.openDirectory();
+      const dir = await desktop.openDirectory();
       if (!dir) return;
       addDirectory(dir);
       if (dir !== useAppStore.getState().currentDir) setCurrentDir(dir);
@@ -85,7 +83,7 @@ export function DirectorySidebar() {
     setRenaming(true);
     setRenameError('');
     try {
-      const result = await window.electronAPI.renameDirectory(editingDir, name);
+      const result = await desktop.renameDirectory(editingDir, name);
       if (!result.ok || !result.newPath) throw new Error(result.error || t('sidebar.renameFolder'));
       replaceDirectoryPath(editingDir, result.newPath);
       handleCancelRename();
@@ -97,124 +95,61 @@ export function DirectorySidebar() {
     }
   }
 
-  const handleDragOver = (e: React.DragEvent) => {
-    // 内部列表排序拖拽：不接管，让列表行自己成为 drop 目标
-    if (!e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes(REORDER_TYPE)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-    setIsDraggingOver(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDraggingOver(false);
-  };
-
-  const handleRowDragStart = useCallback((e: React.DragEvent, dir: string) => {
-    e.dataTransfer.setData(REORDER_TYPE, dir);
-    e.dataTransfer.effectAllowed = 'move';
-    draggedDirRef.current = dir;
-    setDraggingDir(dir);
-  }, []);
-
-  const handleRowDragEnd = useCallback(() => {
-    draggedDirRef.current = null;
-    setDraggingDir(null);
-    setDropTargetDir(null);
-  }, []);
-
-  const handleRowDragOver = useCallback((e: React.DragEvent, dir: string) => {
-    const images = e.dataTransfer.types.includes(IMAGE_DRAG_TYPE);
-    if (!images && !e.dataTransfer.types.includes(REORDER_TYPE)) return;
-    e.preventDefault();
-    if (images && dir === currentDir) {
-      e.dataTransfer.dropEffect = 'none';
-      setDropTargetDir(null);
-      return;
-    }
-    e.dataTransfer.dropEffect = 'move';
-    setDropTargetDir(dir);
-  }, [currentDir]);
-
-  const handleRowDragLeave = useCallback((e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTargetDir(null);
-  }, []);
-
-  const handleRowDrop = useCallback(
-    (e: React.DragEvent, toDir: string) => {
-      if (e.dataTransfer.types.includes(IMAGE_DRAG_TYPE)) {
-        e.preventDefault();
-        e.stopPropagation();
-        setDropTargetDir(null);
-        if (toDir === currentDir) return;
-        try {
-          const data: unknown = JSON.parse(e.dataTransfer.getData(IMAGE_DRAG_TYPE));
-          if (!Array.isArray(data)) return;
-          const selected = new Set(data);
-          const files = useAppStore.getState().imagePaths.filter(path => selected.has(path));
-          if (files.length) setTransfer({ files, destination: toDir });
-        } catch {
-          // Ignore drops that did not originate from the image grid.
+  const sidebar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    async function addPaths(paths: string[]) {
+      setError(null);
+      try {
+        let first: string | null = null;
+        for (const path of new Set(paths)) {
+          const dir = await desktop.addDirectoryByPath(path);
+          if (!dir) continue;
+          addDirectory(dir);
+          first ??= dir;
         }
+        if (!first) setError(t('sidebar.dropFailed'));
+        else setCurrentDir(first);
+      } catch (error) {
+        setError(String(error));
+      }
+    }
+    const subscription = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      const bounds = sidebar.current?.getBoundingClientRect();
+      if (!bounds || payload.type === 'leave') return setIsDraggingOver(false);
+      const x = payload.position.x / devicePixelRatio;
+      const y = payload.position.y / devicePixelRatio;
+      const inside = x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom
+        && !document.querySelector('dialog[open], [aria-modal="true"]');
+      setIsDraggingOver(inside && payload.type !== 'drop');
+      if (inside && payload.type === 'drop') void addPaths(payload.paths);
+    });
+    const receive = (event: Event) => {
+      const { source, destination } = (event as CustomEvent<FolderDrop>).detail;
+      if ('files' in source) {
+        if (destination !== currentDir) setTransfer({ files: source.files, destination });
         return;
       }
-      if (!e.dataTransfer.types.includes(REORDER_TYPE)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setDropTargetDir(null);
-      setDraggingDir(null);
-      const fromDir = draggedDirRef.current ?? e.dataTransfer.getData(REORDER_TYPE);
-      draggedDirRef.current = null;
-      if (!fromDir || fromDir === toDir) return;
       const list = [...directoryList];
-      const fromIdx = list.indexOf(fromDir);
-      const toIdx = list.indexOf(toDir);
-      if (fromIdx === -1 || toIdx === -1) return;
-      list.splice(fromIdx, 1);
-      const insertIdx = fromIdx < toIdx ? toIdx - 1 : toIdx;
-      list.splice(insertIdx, 0, fromDir);
+      const from = list.indexOf(source.dir);
+      const to = list.indexOf(destination);
+      if (from < 0 || to < 0 || from === to) return;
+      list.splice(from, 1);
+      list.splice(to, 0, source.dir);
       setDirectoryListOrder(list);
-    },
-    [currentDir, directoryList, setDirectoryListOrder]
-  );
-
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDraggingOver(false);
-    if (e.dataTransfer.types.includes(REORDER_TYPE)) return;
-    if (!e.dataTransfer.types.includes('Files')) return;
-    setError(null);
-    try {
-      // Read native paths synchronously while the drop event still owns the files.
-      const files = e.dataTransfer.files.length
-        ? Array.from(e.dataTransfer.files)
-        : Array.from(e.dataTransfer.items, item => item.getAsFile()).filter(file => file !== null);
-      const paths = new Set(files.map(file => window.electronAPI.getPathForDroppedFile(file)).filter(Boolean));
-      let first: string | null = null;
-      for (const path of paths) {
-        const dir = await window.electronAPI.addDirectoryByPath(path);
-        if (!dir) continue;
-        addDirectory(dir);
-        first ??= dir;
-      }
-      if (!first) {
-        setError(t('sidebar.dropFailed'));
-      } else if (first !== useAppStore.getState().currentDir) {
-        setCurrentDir(first);
-      }
-    } catch (error) {
-      setError(error instanceof Error ? error.message : String(error));
-    }
-  };
+    };
+    window.addEventListener('ipm-folder-drop', receive);
+    return () => {
+      void subscription.then(unlisten => unlisten());
+      window.removeEventListener('ipm-folder-drop', receive);
+    };
+  }, [addDirectory, currentDir, directoryList, setCurrentDir, setDirectoryListOrder, setError]);
 
   return (
-    <aside
+    <aside ref={sidebar}
       className={cn(
         'flex w-60 shrink-0 flex-col border-r border-zinc-700 bg-zinc-900/80 transition-colors',
         isDraggingOver && 'bg-emerald-900/30 ring-1 ring-emerald-500/50 ring-inset'
       )}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-700 p-3">
         <FolderOpen className="h-5 w-5 shrink-0 text-zinc-400" />
@@ -239,20 +174,14 @@ export function DirectorySidebar() {
         {directoryList.map((dir) => {
           const name = dir.replace(/^.*[/\\]/, '') || dir;
           const isActive = currentDir === dir;
-          const isDragging = draggingDir === dir;
-          const isDropTarget = dropTargetDir === dir;
           const isEditing = editingDir === dir;
           return (
             <div
               key={dir}
               role="button"
               tabIndex={0}
-              draggable={!isEditing}
-              onDragStart={(e) => handleRowDragStart(e, dir)}
-              onDragEnd={handleRowDragEnd}
-              onDragOver={(e) => handleRowDragOver(e, dir)}
-              onDragLeave={handleRowDragLeave}
-              onDrop={(e) => handleRowDrop(e, dir)}
+              data-folder={dir}
+              onPointerDown={e => { if (!isEditing) beginFolderDrag(e, { dir }); }}
               onClick={() => handleSelectDir(dir)}
               onKeyDown={(e) => {
                 if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -262,10 +191,8 @@ export function DirectorySidebar() {
               }}
               onDoubleClick={() => handleStartRename(dir)}
               className={cn(
-                'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm',
+                'flex w-full select-none items-center gap-2 rounded-lg data-[drop]:ring-1 data-[drop]:ring-emerald-500 px-2 py-1.5 text-left text-sm',
                 isActive ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200',
-                isDragging && 'opacity-50',
-                isDropTarget && 'ring-1 ring-emerald-500/60 ring-inset'
               )}
               title={dir}
             >
@@ -325,13 +252,13 @@ export function DirectorySidebar() {
       </div>
       {menu && (
         <ActionMenu target={menu} onDismiss={setMenu} actions={[
-          { label: t('sidebar.openFolder'), icon: FolderOpen, onSelect: () => run(() => window.electronAPI.openListedFolder(menu.path)) },
+          { label: t('sidebar.openFolder'), icon: FolderOpen, onSelect: () => run(() => desktop.openListedFolder(menu.path)) },
           { label: t('sidebar.renameFolder'), icon: Pencil, onSelect: () => handleStartRename(menu.path) },
           { label: t('file.copyPath'), icon: Copy, onSelect: () => copyPath(menu.path) },
           {
             label: t('sidebar.removeFolder'), icon: Trash2, danger: true,
             onSelect: () => run(async () => {
-              await window.electronAPI.removeDirectory(menu.path);
+              await desktop.removeDirectory(menu.path);
               removeDirectory(menu.path);
             }),
           },

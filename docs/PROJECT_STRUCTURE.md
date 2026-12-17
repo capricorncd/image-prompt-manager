@@ -8,22 +8,21 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `electron/main.ts` | 创建窗口、加载预加载脚本，注册用于显示本地图片的协议 |
-| `electron/preload.ts`、`src/vite-env.d.ts` | 向渲染进程暴露 `window.electronAPI` 并声明前端调用类型 |
-| `electron/ipc-handlers.ts`、`electron/shared-state.ts` | 处理目录选择、文件菜单、保存请求，记录已打开的目录 |
-| `electron/services/file-service.ts`、`electron/services/reveal-file.ts` | 枚举和监听目录中的图片，在资源管理器中定位文件 |
-| `electron/services/metadata-service.ts`、`electron/services/sd-params.ts` | 读取图片标签，解析或序列化生成参数，保存元数据 |
-| `electron/services/timeline-metadata.ts`、`electron/services/png-text.ts` | 映射 Timeline 字段，读写 PNG 文本块 |
-| `electron/services/image-edit.ts`、`electron/types/image-edit.ts` | 校验图片版本，保存编辑参数、编辑结果及可恢复的原始文件 |
-| `electron/services/batch-rename.ts`、`shared/image-name.ts` | 生成编号文件名，批量重命名图片和对应的恢复记录 |
+| `src-tauri/src/main.rs` | 创建窗口、菜单和本地图片协议，记住窗口大小 |
+| `src/lib/desktop.ts`、`src-tauri/src/commands.rs` | 在 WebView 与 Rust 间传递命令和二进制图像数据 |
+| `src-tauri/src/files.rs`、`src-tauri/src/shell.rs` | 校验目录和文件路径，枚举、重命名、移动、复制文件，调用回收站和资源管理器 |
+| `src-tauri/src/metadata.rs`、`src/lib/sd-params.ts` | 读取图片标签，解析和序列化生成参数，暂存及校验修改 |
+| `src/lib/timeline.ts`、`src-tauri/src/formats.rs` | 合并 Timeline 字段，读写 PNG 文本块，保留裁剪前的图片元数据 |
+| `src-tauri/src/history.rs`、`src/types/image-edit.ts` | 校验图片版本，保存编辑参数和原图，处理意外中断后的恢复 |
+| `src/lib/folder-drag.ts` | 处理应用内目录排序和图片向目录的拖放 |
 | `src/components/CollageDialog.tsx`、`src/components/CollagePreview.tsx` | 拼图布局、排序和每格图片调整 |
-| `src/lib/collage-layout.ts`、`src/lib/collage-render.ts`、`electron/services/collage.ts` | 计算格子位置、渲染预览及 PNG，写入新文件 |
+| `src/lib/collage-layout.ts`、`src/lib/collage-render.ts`、`src-tauri/src/files.rs` | 计算格子位置、渲染预览及 PNG，写入新文件 |
 | `src/components/DirectorySidebar.tsx`、`src/components/ImageGrid.tsx` | 文件夹列表、拖放、缩略图和批量选中 |
 | `src/components/MetadataPanel.tsx` | 单张及批量元数据编辑、命名和另存 |
 | `src/components/LargeImageModal.tsx`、`src/lib/image-crop.ts` | 大图浏览、裁剪框交互、坐标计算与图像变换 |
 | `src/stores/app-store.ts`、`src/i18n/index.ts` | 用 Zustand 管理界面状态，保存目录列表和当前目录，提供中、英、日三种界面文案 |
 
-渲染进程使用上下文隔离，通过预加载脚本调用主进程的 IPC 接口。图片读取、目录监听和磁盘写入在主进程执行。
+WebView 通过 Tauri 命令请求文件操作。缩略图通过 `ipm` 协议读取已打开目录中的图片。大图与拼图传输使用二进制数据，前 4 字节是小端序的 JSON 头长度，头部后面是原始图片字节。批量重命名先在同一目录暂存文件和恢复记录，如回滚失败会保留 `.ipm-*/rename.json` 和未复原的文件。
 
 ## Timeline 元数据
 
@@ -43,9 +42,6 @@ JPEG、WebP 和 TIFF 使用 `XMP-dc:Description`，GIF 使用 `File:Comment`。�
 
 ## 构建与输出
 
-从仓库根目录执行 `npm run dev` 启动开发环境。执行 `npm run package` 时，根脚本调用桌面工作区的 `build` 脚本。
+在仓库根目录运行 `npm run dev`，Tauri 启动 Vite 开发服务器和 Rust 主程序。发布构建会先执行 TypeScript 检查，再把 `apps/desktop/dist/` 的前端资源嵌入程序。发布目录中的 `exiftool/` 来自 npm 锁定的 Windows 依赖。
 
-1. TypeScript 按 `apps/desktop/tsconfig.json` 检查类型。
-2. Vite 将 React 界面输出到 `apps/desktop/dist/`，将 Electron 主进程和预加载脚本输出到 `apps/desktop/dist-electron/`。
-3. 窗口使用 CommonJS 预加载脚本 `preload.cjs`。打包前会运行 `node --check dist-electron/preload.cjs` 检查构建产物的语法。
-4. electron-builder 根据桌面工作区的 `package.json` 打包，输出到仓库根目录的 `release/`。Windows 配置了 NSIS 安装包和便携版，macOS 配置了 DMG 和 ZIP。
+便携包包含程序及完整的 `exiftool/` 目录。安装包由 Tauri 打包工具生成。具体命令见 [README](../README.md#开发与打包)。

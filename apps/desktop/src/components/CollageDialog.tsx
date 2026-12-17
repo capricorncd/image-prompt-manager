@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -130,10 +131,10 @@ export function CollageDialog({ files, directory, onSavedHere, onClose }: Props)
     setError('');
     setSaved('');
     try {
-      const outputDir = destination === 'current' ? directory : await window.electronAPI.chooseOutputDirectory();
+      const outputDir = destination === 'current' ? directory : await desktop.chooseOutputDirectory();
       if (!outputDir) return;
       const bytes = await renderPng(items, plan, color);
-      const result = await window.electronAPI.saveCollage(directory, outputDir, bytes);
+      const result = await desktop.saveCollage(directory, outputDir, bytes);
       setSaved(result.path);
       if (result.savedHere) onSavedHere();
     } catch (e) {

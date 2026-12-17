@@ -57,6 +57,7 @@ export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }
                 key={key}
                 label={t('timeline.' + key)}
                 rows={key === 'asset_type' ? undefined : key === 'asset_name' ? 1 : 3}
+                className={key === 'setting_description' ? 'h-[148px]' : undefined}
                 placeholder={key === 'asset_type' ? t('timeline.chooseType') : undefined}
                 choices={key === 'asset_type' ? assetTypes.map(type => ({
                   ...type, label: t('timeline.type.' + type.value),

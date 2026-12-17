@@ -1,3 +1,4 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useRef } from 'react';
 import { DirectorySidebar } from './DirectorySidebar';
 import { ImageGrid } from './ImageGrid';
@@ -12,8 +13,7 @@ export function Layout() {
   const hasRestored = useRef(false);
 
   useEffect(() => {
-    if (!window.electronAPI?.onLocaleChange) return;
-    const unsub = window.electronAPI.onLocaleChange((locale: string) => {
+    const unsub = desktop.onLocaleChange((locale: string) => {
       if (locale === 'zh' || locale === 'en' || locale === 'ja') {
         setLocale(locale as Locale);
       }
@@ -25,12 +25,12 @@ export function Layout() {
     if (hasRestored.current) return;
     if (directoryList.length > 0) return;
     const saved = getPersistedDirectories();
-    if (!saved?.directoryList?.length || !window.electronAPI?.addDirectoryByPath) return;
+    if (!saved?.directoryList?.length) return;
     hasRestored.current = true;
     (async () => {
       const restored: string[] = [];
       for (const dir of saved.directoryList) {
-        const resolved = await window.electronAPI.addDirectoryByPath(dir);
+        const resolved = await desktop.addDirectoryByPath(dir);
         if (resolved) restored.push(resolved);
       }
       if (restored.length === 0) return;

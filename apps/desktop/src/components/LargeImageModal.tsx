@@ -1,10 +1,11 @@
+import { desktop } from '../lib/desktop';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import {
   Copy, FlipHorizontal2, Folder, FolderOpen, PanelRight, PanelRightClose,
   RectangleHorizontal, RectangleVertical, RotateCcwSquare, Trash2, X,
 } from 'lucide-react';
-import type { EditableImage, ImageRecipe, ImageSaveMode } from '../../electron/types/image-edit';
+import type { EditableImage, ImageRecipe, ImageSaveMode } from '../types/image-edit';
 import { t } from '../i18n';
 import { useAppStore } from '../stores/app-store';
 import { revealAfterPreview } from '../lib/image-list';
@@ -232,7 +233,9 @@ function ImageEditor({
   const size = orientedSize(imageSize, recipe.turns);
   const fileSize = source ? source.data.appliedSize ?? imageSize : null;
   const nextRecipe = { ...recipe, crop: pixelCrop(recipe.crop, size) };
-  const dirty = JSON.stringify(nextRecipe) !== JSON.stringify(baseline);
+  const dirty = nextRecipe.turns !== baseline.turns || nextRecipe.flipped !== baseline.flipped ||
+    nextRecipe.portrait !== baseline.portrait || nextRecipe.preset !== baseline.preset ||
+    (['x', 'y', 'width', 'height'] as const).some(key => nextRecipe.crop[key] !== baseline.crop[key]);
   const hasPendingEdits = dirty || (editMode && Boolean(source?.data.hasUnappliedDraft));
   const editable = Boolean(source?.data.editable);
   const editing = editMode && editable;
@@ -257,7 +260,7 @@ function ImageEditor({
     let url = '';
     async function load() {
       try {
-        const data = await window.electronAPI.readEditableImage(path);
+        const data = await desktop.readEditableImage(path);
         if (!active) return;
         url = URL.createObjectURL(new Blob([new Uint8Array(data.bytes)], { type: data.mime }));
         const element = new Image();
@@ -287,8 +290,8 @@ function ImageEditor({
     revealAfterPreview(path);
   }
 
-  function confirmDiscardInfo() {
-    if (!info.dirty || window.confirm(t('preview.discard'))) return true;
+  async function confirmDiscardInfo() {
+    if (!info.dirty || await desktop.confirm(t('preview.discard'))) return true;
     onInfoOpenChange(true);
     return false;
   }
@@ -309,13 +312,22 @@ function ImageEditor({
     }
   }
 
-  function leave(action?: () => void, mode: ImageSaveMode = 'recoverable') {
+  async function leave(action?: () => void, mode: ImageSaveMode = 'recoverable') {
     if (!action || locked.current) return;
     // Closing on the same photo leaves an untouched draft in the main details panel.
     const keepsDraft = action === onClose && info.draft === useAppStore.getState().editedMetadata;
-    if (!keepsDraft && !confirmDiscardInfo()) return;
+    locked.current = true;
+    try {
+      if (!keepsDraft && !(await confirmDiscardInfo())) return;
+      if (editable && hasPendingEdits && mode === 'permanent' &&
+        !(await desktop.confirm(t('edit.confirmOverwrite') + '\n\n' + (title ?? path)))) return;
+    } catch (e) {
+      setMessage(String(e));
+      return;
+    } finally {
+      locked.current = false;
+    }
     if (editable && hasPendingEdits) {
-      if (mode === 'permanent' && !window.confirm(t('edit.confirmOverwrite') + '\n\n' + (title ?? path))) return;
       void commit(mode, action);
     } else {
       action();
@@ -408,15 +420,15 @@ function ImageEditor({
   async function commit(mode: ImageSaveMode | 'restore', afterSave?: () => void) {
     const restore = mode === 'restore';
     if (!source || locked.current) return;
-    if (restore && (!confirmDiscardInfo() || !window.confirm(t('edit.restoreConfirm')))) return;
     locked.current = true;
     setBusy(true);
     setMessage('');
     try {
+      if (restore && (!(await confirmDiscardInfo()) || !(await desktop.confirm(t('edit.restoreConfirm'))))) return;
       let revision: string;
       const next = restore ? initial(imageSize) : nextRecipe;
       if (restore) {
-        revision = await window.electronAPI.restoreEditedImage(path, source.data.revision);
+        revision = await desktop.restoreEditedImage(path, source.data.revision);
         info.reloadAfterRestore();
       } else {
         const canvas = drawEditedImage(source.element, recipe, next.crop);
@@ -424,7 +436,7 @@ function ImageEditor({
           canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('edit.failed')))), source.data.mime, 0.96)
         );
         if (blob.type !== source.data.mime) throw new Error(t('edit.viewOnly'));
-        revision = await window.electronAPI.saveEditedImage(
+        revision = await desktop.saveEditedImage(
           path,
           source.data.revision,
           next,
@@ -590,7 +602,7 @@ function ImageEditor({
             </span>
           )}
           <button type="button" aria-label={t('grid.revealFile')} title={t('grid.revealFile')}
-            onClick={() => run(() => window.electronAPI.revealImage(path))}
+            onClick={() => run(() => desktop.revealImage(path))}
             className="group grid size-8 place-items-center rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-emerald-400">
             <Folder size={18} aria-hidden="true" className="group-hover:hidden" />
             <FolderOpen size={18} aria-hidden="true" className="hidden group-hover:block" />
