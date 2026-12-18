@@ -155,3 +155,6 @@ release/
 # Windows Explorer metadata
 Thumbs.db
 [Dd]esktop.ini
+
+# Generated macOS icon
+/apps/desktop/build/icon.icns

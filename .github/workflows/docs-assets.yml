@@ -33,7 +33,6 @@ jobs:
             apps/desktop/build/icon.png
             apps/desktop/build/icon.ico
             apps/desktop/build/icon64.ico
-            apps/desktop/build/icon.icns
             apps/desktop/favicon.ico
             docs/logo.png
             docs/logo-676x676.png
@@ -53,7 +52,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add apps/desktop/build/icon.{png,ico,icns} apps/desktop/build/icon64.ico apps/desktop/favicon.ico docs/logo.png docs/logo-676x676.png docs/screenshot.png
+          git add apps/desktop/build/icon.{png,ico} apps/desktop/build/icon64.ico apps/desktop/favicon.ico docs/logo.png docs/logo-676x676.png docs/screenshot.png
           if ! git diff --cached --quiet; then
             git commit -m 'assets: refresh application icons and English gallery screenshot'
             git push origin HEAD:refs/heads/release/v1.0.1
