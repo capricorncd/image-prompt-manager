@@ -1,7 +1,7 @@
 name: Refresh application icons and English screenshot
 on:
   push:
-    branches: [release/v1.0.0]
+    branches: [release/v1.0.1]
     paths:
       - '.github/workflows/docs-assets.yml'
       - 'apps/desktop/scripts/readme-screenshot.mjs'
@@ -56,5 +56,5 @@ jobs:
           git add apps/desktop/build/icon.{png,ico,icns} apps/desktop/build/icon64.ico apps/desktop/favicon.ico docs/logo.png docs/logo-676x676.png docs/screenshot.png
           if ! git diff --cached --quiet; then
             git commit -m 'assets: refresh application icons and English gallery screenshot'
-            git push origin HEAD:refs/heads/release/v1.0.0
+            git push origin HEAD:refs/heads/release/v1.0.1
           fi

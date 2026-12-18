@@ -1,7 +1,7 @@
 name: Build desktop installers
 on:
   push:
-    branches: [release/v1.0.0]
+    branches: [release/v1.0.1]
     paths:
       - '.github/workflows/desktop-release.yml'
       - 'apps/desktop/src/**'
@@ -43,11 +43,11 @@ jobs:
           if ($LASTEXITCODE) { throw 'Missing or unusable ExifTool in the installer' }
           $type = & $tool -s3 -FileType (Resolve-Path 'apps/desktop/build/icon.png').Path
           if ($LASTEXITCODE -or $type -ne 'PNG') { throw 'Failed to read embedded image metadata' }
-          Copy-Item -LiteralPath $files[0].FullName -Destination Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
+          Copy-Item -LiteralPath $files[0].FullName -Destination Image-Prompt-Manager-1.0.1-windows-x64-setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
-          path: Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
+          path: Image-Prompt-Manager-1.0.1-windows-x64-setup.exe
           if-no-files-found: error
   macos:
     runs-on: macos-15
@@ -107,7 +107,7 @@ jobs:
           test "$(/usr/bin/perl "$tool" -s3 -FileType apps/desktop/build/icon.png)" = PNG
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
-          pkg=Image-Prompt-Manager-1.0.0-macos-universal.pkg
+          pkg=Image-Prompt-Manager-1.0.1-macos-universal.pkg
           productbuild --component "$app" /Applications "$pkg"
           pkgutil --expand-full "$pkg" "$RUNNER_TEMP/expanded-ipm"
           installed=$(find "$RUNNER_TEMP/expanded-ipm" -type f -name "$binary" -path '*/Contents/MacOS/*' -print -quit)
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: macos-universal
-          path: Image-Prompt-Manager-1.0.0-macos-universal.pkg
+          path: Image-Prompt-Manager-1.0.1-macos-universal.pkg
           if-no-files-found: error
   draft:
     needs: [windows, macos]
@@ -137,7 +137,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd installers
-          test -s Image-Prompt-Manager-1.0.0-windows-x64-setup.exe
-          test -s Image-Prompt-Manager-1.0.0-macos-universal.pkg
+          test -s Image-Prompt-Manager-1.0.1-windows-x64-setup.exe
+          test -s Image-Prompt-Manager-1.0.1-macos-universal.pkg
           sha256sum *.exe *.pkg | tee -a "$GITHUB_STEP_SUMMARY"
-          gh release create v1.0.0 --draft --target release/v1.0.0 --title 'Image Prompt Manager v1.0.0' --notes 'Windows x64 and universal macOS installers. Unsigned distribution.' *.exe *.pkg
+          gh release create v1.0.1 --draft --target release/v1.0.1 --title 'Image Prompt Manager v1.0.1' --notes 'Windows x64 and universal macOS installers. Unsigned distribution.' *.exe *.pkg

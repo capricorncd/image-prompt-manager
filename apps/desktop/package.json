@@ -1,6 +1,6 @@
 {
   "name": "@image-prompt-manager/desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Image Prompt Manager · Tauri desktop client",
   "type": "module",
   "scripts": {
