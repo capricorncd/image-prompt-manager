@@ -9,7 +9,7 @@ import { ActionMenu, type MenuTarget } from './ActionMenu';
 import { useFileActions } from './useFileActions';
 import { UiButton } from './ui';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { beginFolderDrag, type FolderDrop } from '../lib/folder-drag';
+import { beginFolderDrag, reorderFolders, type FolderDrop } from '../lib/folder-drag';
 import { TransferImagesDialog } from './TransferImagesDialog';
 
 
@@ -126,18 +126,14 @@ export function DirectorySidebar() {
       if (inside && payload.type === 'drop') void addPaths(payload.paths);
     });
     const receive = (event: Event) => {
-      const { source, destination } = (event as CustomEvent<FolderDrop>).detail;
+      const { source, destination, position } = (event as CustomEvent<FolderDrop>).detail;
       if ('files' in source) {
         if (destination !== currentDir) setTransfer({ files: source.files, destination });
         return;
       }
-      const list = [...directoryList];
-      const from = list.indexOf(source.dir);
-      const to = list.indexOf(destination);
-      if (from < 0 || to < 0 || from === to) return;
-      list.splice(from, 1);
-      list.splice(to, 0, source.dir);
-      setDirectoryListOrder(list);
+      if (!position) return;
+      const list = reorderFolders(directoryList, source.dir, destination, position);
+      if (list !== directoryList) setDirectoryListOrder(list);
     };
     window.addEventListener('ipm-folder-drop', receive);
     return () => {
@@ -172,7 +168,7 @@ export function DirectorySidebar() {
           <FolderPlusCorner className="size-5" aria-hidden="true" />
         </UiButton>
       </div>
-      <div className="flex flex-1 flex-col gap-1 overflow-y-auto p-2">
+      <div data-folder-list className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
         {directoryList.map((dir) => {
           const name = dir.replace(/^.*[/\\]/, '') || dir;
           const isActive = currentDir === dir;

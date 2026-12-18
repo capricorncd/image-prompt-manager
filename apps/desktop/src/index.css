@@ -114,3 +114,31 @@ button:is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-600\/90):enabled:active 
 aside :is(label, span).text-zinc-500 { color: #a1a1aa; }
 details[open] > summary::marker { color: #ff8549; }
 details:focus-within { border-color: #80503e; }
+
+/* Directory sorting uses a thin insertion line. Image transfers highlight the whole row. */
+[data-folder-list] > [data-folder] { position: relative; flex-shrink: 0; }
+[data-folder] > .lucide-grip-vertical { touch-action: none; }
+.folder-dragging, .folder-dragging * { cursor: grabbing !important; user-select: none; }
+[data-dragging] { opacity: 0.4; }
+.folder-preview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 100;
+  pointer-events: none;
+  background: #33241f;
+  color: #fff1e9;
+  box-shadow: 0 0 0 1px var(--color-emerald-500), 0 5px 14px #0006;
+}
+[data-folder][data-insert]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-emerald-400);
+}
+[data-insert='before']::before { top: -3px; }
+[data-insert='after']::before { bottom: -3px; }

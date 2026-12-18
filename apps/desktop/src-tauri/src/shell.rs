@@ -36,46 +36,82 @@ pub fn trash(file: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
+fn select_in_explorer(path: &Path) -> Result<()> {
+    use anyhow::Context;
+    use windows::{
+        core::HSTRING,
+        Win32::{
+            System::Com::{
+                CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
+            },
+            UI::Shell::{SHOpenFolderAndSelectItems, SHParseDisplayName},
+        },
+    };
+
+    ensure!(path.is_absolute(), "Expected an absolute image path");
+    let name = HSTRING::from(dunce::simplified(path).as_os_str());
+    // A Tauri worker may already be initialized for MTA. Keep the PIDL on one STA.
+    std::thread::spawn(move || unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let mut item = std::ptr::null_mut();
+        let result = SHParseDisplayName(&name, None, &mut item, 0, None).and_then(|()| {
+            // With no child list, Explorer selects the full item in its parent folder.
+            SHOpenFolderAndSelectItems(item, None, 0)
+        });
+        CoTaskMemFree(Some(item.cast()));
+        CoUninitialize();
+        result
+    })
+    .join()
+    .map_err(|_| anyhow::anyhow!("Explorer selection thread failed"))?
+    .with_context(|| format!("Could not select {} in Explorer", path.display()))
+}
+
+#[cfg(windows)]
 pub fn open(path: &Path, select: bool) -> Result<()> {
+    let win = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    );
+    if !select {
+        std::process::Command::new(win.join("explorer.exe"))
+            .arg(path)
+            .spawn()?;
+        return Ok(());
+    }
+
+    select_in_explorer(path)?;
+    // Preserve foreground activation for an existing or minimized Explorer window.
+    focus_explorer(win, path.to_path_buf());
+    Ok(())
+}
+
+#[cfg(windows)]
+fn focus_explorer(win: std::path::PathBuf, file: std::path::PathBuf) {
     use base64::Engine;
     use std::{
         io::Write,
         os::windows::process::CommandExt,
         process::{Command, Stdio},
     };
-    let win = std::path::PathBuf::from(
-        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
-    );
-    let mut explorer = Command::new(win.join("explorer.exe"));
-    if select {
-        explorer.arg("/select,");
-    }
-    explorer.arg(path).spawn()?;
-    if select {
-        let file = path.to_path_buf();
-        std::thread::spawn(move || {
-            let script: Vec<u8> = include_str!("reveal-file.ps1")
-                .encode_utf16()
-                .flat_map(u16::to_le_bytes)
-                .collect();
-            if let Ok(mut child) =
-                Command::new(win.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
-                    .creation_flags(0x08000000)
-                    .args(["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand"])
-                    .arg(base64::engine::general_purpose::STANDARD.encode(script))
-                    .stdin(Stdio::piped())
-                    .spawn()
-            {
-                let _ = child
-                    .stdin
-                    .take()
-                    .unwrap()
-                    .write_all(file.to_string_lossy().as_bytes());
-                let _ = child.wait();
+    std::thread::spawn(move || {
+        let script: Vec<u8> = include_str!("reveal-file.ps1")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        if let Ok(mut child) =
+            Command::new(win.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+                .creation_flags(0x08000000)
+                .args(["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand"])
+                .arg(base64::engine::general_purpose::STANDARD.encode(script))
+                .stdin(Stdio::piped())
+                .spawn()
+        {
+            if let Some(mut input) = child.stdin.take() {
+                let _ = input.write_all(file.to_string_lossy().as_bytes());
             }
-        });
-    }
-    Ok(())
+            let _ = child.wait();
+        }
+    });
 }
 
 #[cfg(target_os = "macos")]
@@ -93,7 +129,10 @@ pub fn trash(file: &Path) -> Result<()> {
         .args(["-l", "JavaScript", "-e", script])
         .arg(file)
         .status()?;
-    ensure!(status.success() && !file.try_exists()?, "Move to Trash failed");
+    ensure!(
+        status.success() && !file.try_exists()?,
+        "Move to Trash failed"
+    );
     Ok(())
 }
 
@@ -104,7 +143,10 @@ pub fn open(path: &Path, select: bool) -> Result<()> {
     if select {
         command.arg("-R");
     }
-    ensure!(command.arg(path).status()?.success(), "Finder could not open the path");
+    ensure!(
+        command.arg(path).status()?.success(),
+        "Finder could not open the path"
+    );
     Ok(())
 }
 
