@@ -1,19 +1,64 @@
-name: Build desktop installers
+name: Release desktop installers
 on:
   push:
-    branches: [release/v1.0.1]
-    paths:
-      - '.github/workflows/desktop-release.yml'
-      - 'apps/desktop/src/**'
-      - 'apps/desktop/src-tauri/**'
-      - 'apps/desktop/build/icon.svg'
-      - 'apps/desktop/package.json'
-      - 'apps/desktop/scripts/icons.mjs'
-      - 'package-lock.json'
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
+  version:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      windows: ${{ steps.check.outputs.windows }}
+      macos: ${{ steps.check.outputs.macos }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify the release tag against both apps and lockfiles
+        id: check
+        shell: python3 {0}
+        run: |
+          import json, os, re, subprocess, tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
+              raise SystemExit(f"Expected vMAJOR.MINOR.PATCH, got {tag!r}")
+          version = tag[1:]
+          desktop = Path("apps/desktop")
+          tauri = desktop / "src-tauri"
+          lock = json.loads(Path("package-lock.json").read_bytes())
+          cargo = tomllib.loads((tauri / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+          packages = tomllib.loads((tauri / "Cargo.lock").read_text(encoding="utf-8"))["package"]
+          versions = {
+              "package.json": json.loads(Path("package.json").read_bytes())["version"],
+              "apps/desktop/package.json": json.loads((desktop / "package.json").read_bytes())["version"],
+              "package-lock.json": lock["version"],
+              "package-lock.json (root)": lock["packages"][""]["version"],
+              "package-lock.json (desktop)": lock["packages"]["apps/desktop"]["version"],
+              "tauri.conf.json": json.loads((tauri / "tauri.conf.json").read_bytes())["version"],
+              "Cargo.toml": cargo["version"],
+              "Cargo.lock": next(p["version"] for p in packages if p["name"] == cargo["name"] and "source" not in p),
+          }
+          for name, actual in versions.items():
+              if actual != version:
+                  raise SystemExit(f"{name} reports {actual}, expected {version} for {tag}")
+
+          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"windows=Image-Prompt-Manager-{version}-windows-x64-setup.exe", file=output)
+              print(f"macos=Image-Prompt-Manager-{version}-macos-universal.pkg", file=output)
+              print(f"commit={commit}", file=output)
   windows:
+    needs: version
+    env:
+      INSTALLER: ${{ needs.version.outputs.windows }}
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
@@ -43,16 +88,18 @@ jobs:
           if ($LASTEXITCODE) { throw 'Missing or unusable ExifTool in the installer' }
           $type = & $tool -s3 -FileType (Resolve-Path 'apps/desktop/build/icon.png').Path
           if ($LASTEXITCODE -or $type -ne 'PNG') { throw 'Failed to read embedded image metadata' }
-          Copy-Item -LiteralPath $files[0].FullName -Destination Image-Prompt-Manager-1.0.1-windows-x64-setup.exe
+          Copy-Item -LiteralPath $files[0].FullName -Destination $env:INSTALLER
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
-          path: Image-Prompt-Manager-1.0.1-windows-x64-setup.exe
+          path: ${{ env.INSTALLER }}
           if-no-files-found: error
   macos:
+    needs: version
     runs-on: macos-15
     timeout-minutes: 45
     env:
+      INSTALLER: ${{ needs.version.outputs.macos }}
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@v5
@@ -107,7 +154,7 @@ jobs:
           test "$(/usr/bin/perl "$tool" -s3 -FileType apps/desktop/build/icon.png)" = PNG
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
-          pkg=Image-Prompt-Manager-1.0.1-macos-universal.pkg
+          pkg="$INSTALLER"
           productbuild --component "$app" /Applications "$pkg"
           pkgutil --expand-full "$pkg" "$RUNNER_TEMP/expanded-ipm"
           installed=$(find "$RUNNER_TEMP/expanded-ipm" -type f -name "$binary" -path '*/Contents/MacOS/*' -print -quit)
@@ -118,10 +165,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: macos-universal
-          path: Image-Prompt-Manager-1.0.1-macos-universal.pkg
+          path: ${{ env.INSTALLER }}
           if-no-files-found: error
-  draft:
-    needs: [windows, macos]
+  publish:
+    needs: [version, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -131,13 +178,25 @@ jobs:
         with:
           merge-multiple: true
           path: installers
-      - name: Create a draft only after both installers pass validation
+      - name: Publish the verified installers for the pushed tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BUILT_COMMIT: ${{ needs.version.outputs.commit }}
+          WINDOWS_INSTALLER: ${{ needs.version.outputs.windows }}
+          MACOS_INSTALLER: ${{ needs.version.outputs.macos }}
+        working-directory: installers
+        shell: bash
         run: |
-          cd installers
-          test -s Image-Prompt-Manager-1.0.1-windows-x64-setup.exe
-          test -s Image-Prompt-Manager-1.0.1-macos-universal.pkg
-          sha256sum *.exe *.pkg | tee -a "$GITHUB_STEP_SUMMARY"
-          gh release create v1.0.1 --draft --target release/v1.0.1 --title 'Image Prompt Manager v1.0.1' --notes 'Windows x64 and universal macOS installers. Unsigned distribution.' *.exe *.pkg
+          test -s "$WINDOWS_INSTALLER"
+          test -s "$MACOS_INSTALLER"
+          sha256sum "$WINDOWS_INSTALLER" "$MACOS_INSTALLER" | tee -a "$GITHUB_STEP_SUMMARY"
+          current=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$current" != "$BUILT_COMMIT" ]]; then
+            echo "Tag $GITHUB_REF_NAME changed during the build. Stopping release." >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Image Prompt Manager $GITHUB_REF_NAME" \
+            --notes "Windows x64 and universal macOS installers. Unsigned distribution." \
+            "$WINDOWS_INSTALLER" "$MACOS_INSTALLER"

@@ -96,6 +96,10 @@ npm run dev
 - [项目结构、元数据格式与构建流程](docs/PROJECT_STRUCTURE.md)
 - [应用图标与打包资源](docs/APP_ICON.md)
 
+## 发布版本
+
+在待发布的提交上创建并推送形如 `v主版本.次版本.补丁版本` 的正式版标签。标签中的版本号必须与根目录和桌面端的 npm 包、Tauri 配置、Rust 包及两个锁文件一致。Windows 和 macOS 的构建与校验全部通过后，GitHub Actions 会将 Windows x64 安装程序和 macOS 通用安装包一起发布到 GitHub Releases。推送分支不会发布安装包。
+
 ## License
 
 MIT · Author: Capricorncd

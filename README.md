@@ -86,6 +86,10 @@ For macOS, follow the [release workflow](.github/workflows/desktop-release.yml).
 
 See the [project structure](docs/PROJECT_STRUCTURE.md) and [icon guide](docs/APP_ICON.md) for implementation details in Chinese.
 
+## Publishing a release
+
+Push a new stable tag of the form `vMAJOR.MINOR.PATCH` on the release commit. The tag must match the version in the root and desktop npm packages, Tauri configuration, Rust package and both lockfiles. GitHub Actions publishes the Windows x64 installer and universal macOS package together after both builds and checks pass. Branch pushes do not publish installers.
+
 ## License
 
 [MIT](LICENSE) · Capricorncd
