@@ -1,6 +1,7 @@
 import { Box, Grid2X2, Mountain, Shapes, UserRound } from 'lucide-react';
 import type { SDImageMetadata, TimelineFields } from '../types/metadata';
 import { t } from '../i18n';
+import { languageParts } from '../lib/timeline';
 import { MetadataField } from './MetadataField';
 
 const assetTypes = [
@@ -34,7 +35,7 @@ export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }
   }
 
   const timelineFields: (keyof TimelineFields)[] = [
-    'generation_prompt', 'setting_description', 'consistency_constraints', 'asset_name', 'asset_type',
+    'setting_description', 'reconstructed_prompt', 'generation_prompt', 'consistency_constraints', 'asset_name', 'asset_type',
   ];
   function editTimeline(key: keyof TimelineFields, value: string) {
     const edits = { ...meta.timelineEdits };
@@ -52,20 +53,36 @@ export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }
         <details open={meta.timeline?.present || undefined} className="rounded border border-zinc-700 p-2">
           <summary className="cursor-pointer text-sm text-zinc-200">ComfyUI Timeline</summary>
           <div className="mt-2 space-y-2">
-            {timelineFields.map(key => (
-              <MetadataField
-                key={key}
-                label={t('timeline.' + key)}
-                rows={key === 'asset_type' ? undefined : key === 'asset_name' ? 1 : 3}
-                className={key === 'setting_description' ? 'h-[148px]' : undefined}
-                placeholder={key === 'asset_type' ? t('timeline.chooseType') : undefined}
-                choices={key === 'asset_type' ? assetTypes.map(type => ({
-                  ...type, label: t('timeline.type.' + type.value),
-                })) : undefined}
-                value={meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? ''}
-                onChange={value => editTimeline(key, value)}
-              />
-            ))}
+            {timelineFields.map(key => {
+              const value = meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? '';
+              if (key === 'setting_description' || key === 'reconstructed_prompt') {
+                const parts = languageParts(value);
+                return parts.map(({ tag, text }, index) => (
+                  <MetadataField
+                    key={key + index}
+                    label={[t('timeline.' + key), tag.trim()].filter(Boolean).join(' ')}
+                    rows={5}
+                    className="h-[148px]"
+                    value={text}
+                    onChange={next => editTimeline(key, parts.map((part, i) =>
+                      part.tag + (index === i ? next : part.text)).join('\n'))}
+                  />
+                ));
+              }
+              return (
+                <MetadataField
+                  key={key}
+                  label={t('timeline.' + key)}
+                  rows={key === 'asset_type' ? undefined : key === 'asset_name' ? 1 : 3}
+                  placeholder={key === 'asset_type' ? t('timeline.chooseType') : undefined}
+                  choices={key === 'asset_type' ? assetTypes.map(type => ({
+                    ...type, label: t('timeline.type.' + type.value),
+                  })) : undefined}
+                  value={value}
+                  onChange={value => editTimeline(key, value)}
+                />
+              );
+            })}
           </div>
         </details>
       )}

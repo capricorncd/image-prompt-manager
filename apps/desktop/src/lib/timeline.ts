@@ -2,7 +2,17 @@ import type { TimelineFields, TimelineInfo } from '../types/metadata';
 
 type Fields = Record<string, unknown>;
 const valueText = (value: unknown) => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value, null, 2);
-const keys = ['asset_name', 'asset_type', 'generation_prompt', 'setting_description', 'consistency_constraints'] as const;
+const keys = ['asset_name', 'asset_type', 'generation_prompt', 'setting_description', 'reconstructed_prompt', 'consistency_constraints'] as const;
+
+export function languageParts(value: string) {
+  const parts: { tag: string; text: string }[] = [];
+  for (const line of value.split(/\r\n?|\n/)) {
+    const tag = line.match(/^\[lang::[a-z0-9_-]+\][ \t]*/i)?.[0] ?? '';
+    if (tag || !parts.length) parts.push({ tag, text: line.slice(tag.length) });
+    else parts[parts.length - 1].text += '\n' + line;
+  }
+  return parts;
+}
 
 function object(value: unknown): Fields {
   const parsed = typeof value === 'string' ? JSON.parse(value) : value;
@@ -29,18 +39,41 @@ export function timelineInfo(fields: Fields, exifDescription = ''): TimelineInfo
       : fallback(fields, ['GenerationPrompt', 'generation_prompt', 'parameters', 'prompt']),
     setting_description: Object.hasOwn(record, 'setting_description') ? valueText(record.setting_description)
       : fallback(fields, ['Description', 'description', 'ImageDescription']) || exifDescription,
+    reconstructed_prompt: valueText(record.reconstructed_prompt),
     consistency_constraints: Array.isArray(constraints) ? constraints.map(valueText).join('\n') : valueText(constraints),
   };
 }
 
-export function mergeTimelineEdits(fields: Fields, edits: Partial<TimelineFields>, name: string) {
+function mergeLanguageParts(original: string, edit: string) {
+  const updates = languageParts(edit);
+  if (!updates[0].tag || !original) return edit;
+  const parts = languageParts(original);
+  const used = new Set<number>();
+  for (const update of updates) {
+    const index = parts.findIndex((part, i) => !used.has(i) &&
+      part.tag.trim().toLowerCase() === update.tag.trim().toLowerCase());
+    if (index < 0) {
+      used.add(parts.length);
+      parts.push(update);
+    } else {
+      used.add(index);
+      parts[index].text = update.text;
+    }
+  }
+  return parts.map(part => part.tag + part.text).join('\n');
+}
+
+export function mergeTimelineEdits(fields: Fields, edits: Partial<TimelineFields>, name: string, batch = false) {
   const previous = parseRecord(fields);
   const record: Fields = { schema_version: 1, asset_name: name, asset_type: 'image', generation_mode: 'external', reference_images: [], ...previous };
   const changes: Record<string, string> = {};
   for (const key of keys) {
     if (!Object.hasOwn(edits, key)) continue;
-    const value = edits[key];
+    let value = edits[key];
     if (typeof value !== 'string') throw new Error('Invalid Timeline field: ' + key);
+    if (batch && (key === 'setting_description' || key === 'reconstructed_prompt')) {
+      value = mergeLanguageParts(timelineInfo(fields)[key], value);
+    }
     if (key === 'generation_prompt') {
       if (Object.hasOwn(previous, key) && previous[key] !== (value || null)) {
         const history = previous.generation_history ?? [];

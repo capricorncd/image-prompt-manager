@@ -6,6 +6,7 @@ export interface TimelineFields {
   asset_type: string;
   generation_prompt: string;
   setting_description: string;
+  reconstructed_prompt: string;
   consistency_constraints: string;
 }
 

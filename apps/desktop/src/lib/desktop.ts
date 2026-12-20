@@ -49,7 +49,7 @@ async function writeImageMetadata(file: string, meta: SDImageMetadata, expectedR
       if (raw.timelineError || (!raw.fields && raw.envelope === undefined))
         throw new Error(raw.timelineError || 'No writable Timeline container');
       const { fields, direct } = raw.fields ? { fields: raw.fields, direct: false } : unpack(raw.envelope);
-      const { record, changes } = mergeTimelineEdits(fields, edits, file.replace(/^.*[\\/]/, ''));
+      const { record, changes } = mergeTimelineEdits(fields, edits, file.replace(/^.*[\\/]/, ''), !meta.timeline);
       if (raw.fields) change.fields = changes;
       else {
         const envelope = { ...fields, ...changes, ImageAssetMetadata: typeof fields.ImageAssetMetadata === 'string' ? changes.ImageAssetMetadata : record };
