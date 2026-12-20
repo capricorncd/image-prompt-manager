@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, Copy, type LucideIcon } from 'lucide-react';
 import { ActionMenu, type MenuTarget } from './ActionMenu';
 import { t } from '../i18n';
@@ -6,6 +6,7 @@ import { cn } from '../lib/cn';
 
 interface Props {
   label: string;
+  actions?: ReactNode;
   value: string | number | null;
   onChange: (value: string) => void;
   id?: string;
@@ -19,7 +20,7 @@ interface Props {
   choices?: { value: string; label: string; icon: LucideIcon }[];
 }
 
-export function MetadataField({ label, value, onChange, rows, className, id, choices, ...attrs }: Props) {
+export function MetadataField({ label, actions, value, onChange, rows, className, id, choices, ...attrs }: Props) {
   const autoId = useId();
   const fieldId = id ?? autoId;
   const control = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
@@ -63,7 +64,8 @@ export function MetadataField({ label, value, onChange, rows, className, id, cho
   return (
     <div className="min-w-0">
       <div className="mb-1 flex items-center justify-between gap-1">
-        <label htmlFor={fieldId} className="text-xs font-medium text-zinc-500">{label}</label>
+        <label htmlFor={fieldId} className="mr-auto text-xs font-medium text-zinc-500">{label}</label>
+        {actions}
         <button
           type="button"
           title={copyLabel}

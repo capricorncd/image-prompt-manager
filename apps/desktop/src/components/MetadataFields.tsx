@@ -1,4 +1,5 @@
-import { Box, Grid2X2, Mountain, Shapes, UserRound } from 'lucide-react';
+import { useRef } from 'react';
+import { Minus, Plus, Box, Grid2X2, Mountain, Shapes, UserRound } from 'lucide-react';
 import type { SDImageMetadata, TimelineFields } from '../types/metadata';
 import { t } from '../i18n';
 import { languageParts } from '../lib/timeline';
@@ -29,6 +30,74 @@ function floatOrNull(s: string): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
+function LanguageFields({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const parts = languageParts(value);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const code = useRef<HTMLInputElement>(null);
+  const target = useRef({ index: 0, add: false });
+  function open(index: number, add: boolean) {
+    target.current = { index, add };
+    code.current!.value = add ? '' : parts[index].tag.trim().slice(6, -1);
+    dialog.current!.showModal();
+    code.current!.select();
+  }
+  function save() {
+    onChange(parts.map(part => part.tag + part.text).join('\n'));
+  }
+  const icon = 'grid size-6 shrink-0 place-items-center rounded text-zinc-400 enabled:hover:bg-zinc-700 enabled:hover:text-white disabled:opacity-30';
+  return (
+    <>
+      {parts.map(({ tag, text }, index) => (
+        <MetadataField
+          key={index}
+          label={label}
+          actions={<>
+            <button type="button" title={t('timeline.code')} aria-haspopup="dialog"
+              className="rounded px-1 text-xs text-emerald-400 hover:bg-zinc-700"
+              onClick={() => open(index, false)}>{tag.trim() || '[lang:…]'}</button>
+            <button type="button" className={icon} title={t('timeline.remove')} aria-label={t('timeline.remove')}
+              disabled={parts.length === 1} onClick={() => {
+                if (parts.length > 1) { parts.splice(index, 1); save(); }
+              }}><Minus size={14} /></button>
+            <button type="button" className={icon} title={t('timeline.add')} aria-label={t('timeline.add')}
+              onClick={() => open(index, true)}><Plus size={14} /></button>
+          </>}
+          rows={5}
+          className="h-[148px]"
+          value={text}
+          onChange={next => { parts[index].text = next; save(); }}
+        />
+      ))}
+      <dialog ref={dialog} aria-label={t('timeline.code')} onKeyDown={e => e.stopPropagation()}
+        className="m-auto w-80 max-w-[90vw] rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-zinc-200 shadow-xl backdrop:bg-black/60">
+        <form onSubmit={e => {
+          e.preventDefault();
+          const { index, add } = target.current;
+          const tag = '[lang:' + code.current!.value + '] ';
+          if (add) parts.splice(index + 1, 0, { tag, text: '' });
+          else parts[index].tag = tag;
+          dialog.current!.close();
+          save();
+        }}>
+          <label className="text-sm">{t('timeline.code')}
+            <input ref={code} required pattern="[a-zA-Z0-9_\-]+" autoComplete="off" placeholder="zh, en, ja, zh-Hant"
+              className="mt-2 w-full rounded border border-zinc-600 bg-zinc-800 px-2 py-1.5 focus:border-emerald-500 focus:outline-none" />
+          </label>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="rounded px-3 py-1.5 text-xs hover:bg-zinc-800"
+              onClick={() => dialog.current!.close()}>{t('grid.cancel')}</button>
+            <button type="submit" className="rounded bg-emerald-700 px-3 py-1.5 text-xs text-white">{t('timeline.ok')}</button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }: Props) {
   function update(patch: Partial<SDImageMetadata>) {
     onChange({ ...meta, ...patch, standardEdited: true });
@@ -56,18 +125,8 @@ export function MetadataFields({ meta, onChange, batchMode, allowBatchTimeline }
             {timelineFields.map(key => {
               const value = meta.timelineEdits?.[key] ?? meta.timeline?.[key] ?? '';
               if (key === 'setting_description' || key === 'reconstructed_prompt') {
-                const parts = languageParts(value);
-                return parts.map(({ tag, text }, index) => (
-                  <MetadataField
-                    key={key + index}
-                    label={[t('timeline.' + key), tag.trim()].filter(Boolean).join(' ')}
-                    rows={5}
-                    className="h-[148px]"
-                    value={text}
-                    onChange={next => editTimeline(key, parts.map((part, i) =>
-                      part.tag + (index === i ? next : part.text)).join('\n'))}
-                  />
-                ));
+                return <LanguageFields key={key} label={t('timeline.' + key)} value={value}
+                  onChange={next => editTimeline(key, next)} />;
               }
               return (
                 <MetadataField

@@ -7,8 +7,8 @@ const keys = ['asset_name', 'asset_type', 'generation_prompt', 'setting_descript
 export function languageParts(value: string) {
   const parts: { tag: string; text: string }[] = [];
   for (const line of value.split(/\r\n?|\n/)) {
-    const tag = line.match(/^\[lang::[a-z0-9_-]+\][ \t]*/i)?.[0] ?? '';
-    if (tag || !parts.length) parts.push({ tag, text: line.slice(tag.length) });
+    const tag = line.match(/^\[lang::?[a-z0-9_-]+\][ \t]*/i)?.[0] ?? '';
+    if (tag || !parts.length) parts.push({ tag: tag.replace('::', ':'), text: line.slice(tag.length) });
     else parts[parts.length - 1].text += '\n' + line;
   }
   return parts;
@@ -71,8 +71,9 @@ export function mergeTimelineEdits(fields: Fields, edits: Partial<TimelineFields
     if (!Object.hasOwn(edits, key)) continue;
     let value = edits[key];
     if (typeof value !== 'string') throw new Error('Invalid Timeline field: ' + key);
-    if (batch && (key === 'setting_description' || key === 'reconstructed_prompt')) {
-      value = mergeLanguageParts(timelineInfo(fields)[key], value);
+    if (key === 'setting_description' || key === 'reconstructed_prompt') {
+      value = languageParts(value).map(part => part.tag + part.text).join('\n');
+      if (batch) value = mergeLanguageParts(timelineInfo(fields)[key], value);
     }
     if (key === 'generation_prompt') {
       if (Object.hasOwn(previous, key) && previous[key] !== (value || null)) {
